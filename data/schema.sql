@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS profiles (
     height_cm        REAL,
     age              INTEGER,
     sex              TEXT,
+    hr_rest          REAL,
+    hr_max           REAL,
     activity_factor  REAL NOT NULL DEFAULT 1.375,
     goal_type        TEXT NOT NULL DEFAULT 'maintain',
     protein_g_per_kg REAL NOT NULL DEFAULT 1.6,
@@ -85,6 +87,7 @@ CREATE TABLE IF NOT EXISTS exercise_log (
     weight_kg    REAL,
     duration_min REAL,
     rpe          REAL,
+    hr_avg       REAL,
     volume_load  REAL,
     trimp        REAL,
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
