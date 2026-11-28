@@ -6,6 +6,7 @@ so it applies only where heart rate was recorded.
 """
 
 import math
+from datetime import date
 
 TRIMP_COEF = {
     "male": (0.64, 1.92),
@@ -37,12 +38,21 @@ def trimp(minutes, hr_avg, hr_rest, hr_max, sex="male"):
 
     a, b = TRIMP_COEF.get(sex, TRIMP_COEF["male"])
     return round(float(minutes) * ratio * a * math.exp(b * ratio), 1)
+LOAD_EXPR = {
+    "trimp": "trimp",
+    "session_rpe": "rpe * duration_min",
+}
 
-def _window_sum(conn, user_id, on_date, days):
+
+def _window_sum(conn, user_id, on_date, days, metric="trimp"):
     """Total load over a closed window ending on on_date."""
-    # days is an internal integer constant, never user input.
+    date.fromisoformat(on_date)
+    if metric not in LOAD_EXPR:
+        raise ValueError(f"Unsupported load metric: {metric}")
+
+    expr = LOAD_EXPR[metric]
     row = conn.execute(
-        "SELECT COALESCE(SUM(trimp), 0) FROM exercise_log "
+        f"SELECT COALESCE(SUM({expr}), 0) FROM exercise_log "
         "WHERE user_id = ? AND date(performed_at) "
         "BETWEEN date(?, ?) AND date(?)",
         (user_id, on_date, f"-{days - 1} days", on_date),
@@ -50,14 +60,14 @@ def _window_sum(conn, user_id, on_date, days):
     return float(row[0])
 
 
-def acute_load(conn, user_id, on_date, days=7):
+def acute_load(conn, user_id, on_date, days=7, metric="trimp"):
     """Load accumulated over the last seven days, today included."""
-    return round(_window_sum(conn, user_id, on_date, days), 1)
+    return round(_window_sum(conn, user_id, on_date, days, metric=metric), 1)
 
 
-def chronic_load(conn, user_id, on_date, days=28):
+def chronic_load(conn, user_id, on_date, days=28, metric="trimp"):
     """The same window over twenty-eight days, expressed per week."""
-    total = _window_sum(conn, user_id, on_date, days)
+    total = _window_sum(conn, user_id, on_date, days, metric=metric)
     return round(total / (days / 7), 1)
 
 
