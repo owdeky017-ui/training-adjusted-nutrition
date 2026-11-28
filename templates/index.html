@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Training-Load-Driven Nutrient Requirements</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --green: #15803d;
+      --green-bg: #dcfce7;
+      --red: #b91c1c;
+      --red-bg: #fee2e2;
+      --amber: #b45309;
+      --amber-bg: #fef3c7;
+      --blue: #1d4ed8;
+      --blue-bg: #dbeafe;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 18px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: center; gap: 12px; margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .controls input[type="date"], .btn {
+      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 0.85rem; cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-primary:hover { background: #1d4ed8; color: #fff; }
+    .alert {
+      display: none; padding: 12px 16px; border-radius: 10px;
+      background: var(--amber-bg); color: var(--amber); border: 1px solid #fcd34d;
+      margin-bottom: 16px; font-size: 0.9rem;
+    }
+    .grid-4 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px; margin-bottom: 16px;
+    }
+    .grid-2 {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px; margin-bottom: 16px;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 0.95rem; color: var(--muted); font-weight: 600; }
+    .big { font-size: 1.55rem; font-weight: 700; margin: 4px 0; }
+    .meta { font-size: 0.84rem; color: var(--muted); }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 0.76rem; font-weight: 600; text-transform: uppercase;
+    }
+    .b-green { background: var(--green-bg); color: var(--green); }
+    .b-red { background: var(--red-bg); color: var(--red); }
+    .b-amber { background: var(--amber-bg); color: var(--amber); }
+    .b-blue { background: var(--blue-bg); color: var(--blue); }
+    form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="text"], input[type="number"] {
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 0.9rem; flex: 1; min-width: 110px;
+    }
+    .feedback { margin-top: 10px; font-size: 0.85rem; color: var(--muted); min-height: 20px; }
+    .chart-head {
+      display: flex; justify-content: space-between; align-items: center;
+      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
+    }
+    .chart-box { position: relative; height: 290px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Training-Load-Driven Nutrient Requirements</h1>
+        <p class="subtitle">Nutrition targets that move with training load</p>
+      </div>
+      <div class="controls">
+        <button class="btn" onclick="jumpDate('2026-11-14')">Normal (Nov 14)</button>
+        <button class="btn" onclick="jumpDate('2026-11-21')">Heavy / False Green (Nov 21)</button>
+        <button class="btn" onclick="jumpDate('2026-11-28')">Deload (Nov 28)</button>
+        <input id="datePicker" type="date" value="{{ default_date }}" onchange="loadSummary()" />
+      </div>
+    </header>
+
+    <div id="falseGreenAlert" class="alert"></div>
+
+    <div class="grid-4">
+      <div class="card">
+        <h2>Training Load (session-RPE)</h2>
+        <div class="big" id="loadRatio">-</div>
+        <div id="loadPhaseBadge"></div>
+        <div class="meta" id="loadDetail"></div>
+      </div>
+      <div class="card">
+        <h2>Energy (kcal)</h2>
+        <div class="big" id="energyVal">-</div>
+        <div id="energyBadge"></div>
+        <div class="meta" id="energyDetail"></div>
+      </div>
+      <div class="card">
+        <h2>Protein (g)</h2>
+        <div class="big" id="proteinVal">-</div>
+        <div id="proteinBadge"></div>
+        <div class="meta" id="proteinDetail"></div>
+      </div>
+      <div class="card">
+        <h2>Carbohydrate (g)</h2>
+        <div class="big" id="carbVal">-</div>
+        <div id="carbBadge"></div>
+        <div class="meta" id="carbDetail"></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Log Food (Free Text)</h2>
+        <form onsubmit="submitFood(event)">
+          <input id="foodInput" type="text" placeholder="e.g. 200g chicken breast, 2 slices bread, or bubble tea" required />
+          <button class="btn btn-primary" type="submit">Add Food</button>
+        </form>
+        <div class="feedback" id="foodFeedback"></div>
+      </div>
+      <div class="card">
+        <h2>Log Training Session (session-RPE)</h2>
+        <form onsubmit="submitExercise(event)">
+          <input id="durationInput" type="number" step="5" min="5" max="600" placeholder="Minutes (e.g. 60)" required />
+          <input id="rpeInput" type="number" step="0.5" min="1" max="10" placeholder="RPE 1-10 (e.g. 8)" required />
+          <button class="btn btn-primary" type="submit">Add Session</button>
+        </form>
+        <div class="feedback" id="exerciseFeedback"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom: 16px;">
+      <div class="chart-head">
+        <h2 style="margin: 0;">28-Day Trend: Intake vs Dynamic Target vs Fixed Target</h2>
+        <div class="controls">
+          <button class="btn" onclick="setMetric('protein')">Protein (g)</button>
+          <button class="btn" onclick="setMetric('carb')">Carbs (g)</button>
+          <button class="btn" onclick="setMetric('energy')">Energy (kcal)</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="trendChart"></canvas>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Food Log (Selected Day)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Raw Text</th>
+              <th>Resolved</th>
+              <th>g</th>
+              <th>kcal / P / C</th>
+              <th>Conf.</th>
+            </tr>
+          </thead>
+          <tbody id="foodTable"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Training Log (Selected Day)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Minutes</th>
+              <th>RPE</th>
+              <th>session-RPE</th>
+            </tr>
+          </thead>
+          <tbody id="exerciseTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let chart = null;
+    let lastData = null;
+    let activeMetric = "protein";
+
+    function esc(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "-" : String(text);
+      return div.innerHTML;
+    }
+
+    function statusClass(status) {
+      if (status === "on target") return "b-green";
+      if (status === "under") return "b-red";
+      return "b-blue";
+    }
+
+    function phaseClass(phase) {
+      if (phase === "high") return "b-red";
+      if (phase === "deload") return "b-amber";
+      return "b-green";
+    }
+
+    function jumpDate(day) {
+      document.getElementById("datePicker").value = day;
+      loadSummary();
+    }
+
+    function setMetric(metric) {
+      activeMetric = metric;
+      if (lastData) renderChart(lastData.series);
+    }
+
+    function renderNutrient(prefix, dev, fixedTarget, unit) {
+      const sign = dev.diff > 0 ? "+" : "";
+      document.getElementById(prefix + "Val").textContent = `${dev.intake} / ${dev.target} ${unit}`;
+      document.getElementById(prefix + "Badge").innerHTML =
+        `<span class="badge ${statusClass(dev.status)}">${esc(dev.status)} (${sign}${dev.pct}%)</span>`;
+      document.getElementById(prefix + "Detail").textContent =
+        `Diff: ${sign}${dev.diff} ${unit} | Fixed target: ${fixedTarget} ${unit}`;
+    }
+
+    function renderChart(series) {
+      const labels = series.map(d => d.date.slice(5));
+      const cfg = {
+        protein: {
+          intake: series.map(d => d.protein_intake),
+          dyn: series.map(d => d.protein_dynamic),
+          fixed: series.map(d => d.protein_fixed),
+          title: "Protein (g)",
+        },
+        carb: {
+          intake: series.map(d => d.carb_intake),
+          dyn: series.map(d => d.carb_dynamic),
+          fixed: series.map(() => lastData.today.fixed_targets.carb_g),
+          title: "Carbohydrate (g)",
+        },
+        energy: {
+          intake: series.map(d => d.energy_intake),
+          dyn: series.map(d => d.energy_dynamic),
+          fixed: series.map(() => lastData.today.fixed_targets.energy_kcal),
+          title: "Energy (kcal)",
+        },
+      }[activeMetric];
+
+      const pointColors = series.map(d => (d.false_green ? "#b91c1c" : "#2563eb"));
+      const pointRadii = series.map(d => (d.false_green ? 5 : 3));
+
+      if (chart) chart.destroy();
+      chart = new Chart(document.getElementById("trendChart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: `Actual ${cfg.title}`,
+              data: cfg.intake,
+              borderColor: "#2563eb",
+              backgroundColor: pointColors,
+              pointRadius: pointRadii,
+              tension: 0.25,
+            },
+            {
+              label: `Dynamic Target (${cfg.title})`,
+              data: cfg.dyn,
+              borderColor: "#15803d",
+              borderWidth: 2.5,
+              pointRadius: 2,
+              stepped: false,
+              tension: 0.15,
+            },
+            {
+              label: `Traditional Fixed Target (${cfg.title})`,
+              data: cfg.fixed,
+              borderColor: "#94a3b8",
+              borderDash: [6, 5],
+              pointRadius: 0,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          scales: { y: { beginAtZero: false } },
+        },
+      });
+    }
+
+    async function loadSummary() {
+      const day = document.getElementById("datePicker").value;
+      const res = await fetch(`/api/summary?on_date=${encodeURIComponent(day)}`);
+      const data = await res.json();
+      lastData = data;
+
+      const t = data.today;
+      const ratioText = t.load.ratio == null ? "No baseline" : `${t.load.ratio}x`;
+      document.getElementById("loadRatio").textContent = ratioText;
+      document.getElementById("loadPhaseBadge").innerHTML =
+        `<span class="badge ${phaseClass(t.load.phase)}">${esc(t.load.phase)} load</span>`;
+      document.getElementById("loadDetail").textContent =
+        `7d acute: ${t.load.acute} | 28d chronic/wk: ${t.load.chronic}`;
+
+      renderNutrient("energy", t.deviation.energy_kcal, t.fixed_targets.energy_kcal, "kcal");
+      renderNutrient("protein", t.deviation.protein_g, t.fixed_targets.protein_g, "g");
+      renderNutrient("carb", t.deviation.carb_g, t.fixed_targets.carb_g, "g");
+
+      const alertBox = document.getElementById("falseGreenAlert");
+      if (t.false_green) {
+        alertBox.style.display = "block";
+        alertBox.textContent =
+          `False-green day detected on ${t.date}: a traditional fixed target (${t.fixed_targets.protein_g} g protein) ` +
+          `marks intake (${t.intake.protein_g} g) as on target, but the load-adjusted target (${t.dynamic_targets.protein_g} g) ` +
+          `flags a ${Math.abs(t.deviation.protein_g.pct)}% protein shortfall.`;
+      } else {
+        alertBox.style.display = "none";
+      }
+
+      const foodBody = document.getElementById("foodTable");
+      foodBody.innerHTML = data.food_logs.length
+        ? data.food_logs.map(r => `
+            <tr>
+              <td>${esc(r.raw_text)}</td>
+              <td>${r.name ? esc(r.name) : '<span class="badge b-red">unresolved</span>'}</td>
+              <td>${r.quantity_g ?? "-"}</td>
+              <td>${r.kcal != null ? `${r.kcal} / ${r.protein_g}g / ${r.carb_g}g` : "-"}</td>
+              <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : "-"}</td>
+            </tr>`).join("")
+        : '<tr><td colspan="5" class="meta">No food logged on this date.</td></tr>';
+
+      const exBody = document.getElementById("exerciseTable");
+      exBody.innerHTML = data.exercise_logs.length
+        ? data.exercise_logs.map(r => `
+            <tr>
+              <td>${esc(r.performed_at.slice(11, 16))}</td>
+              <td>${r.duration_min ?? "-"}</td>
+              <td>${r.rpe ?? "-"}</td>
+              <td>${r.session_rpe ?? "-"}</td>
+            </tr>`).join("")
+        : '<tr><td colspan="4" class="meta">Rest day (no training logged).</td></tr>';
+
+      renderChart(data.series);
+    }
+
+    async function submitFood(event) {
+      event.preventDefault();
+      const input = document.getElementById("foodInput");
+      const day = document.getElementById("datePicker").value;
+      const res = await fetch("/api/food", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ raw_text: input.value, on_date: day }),
+      });
+      const r = await res.json();
+      const fb = document.getElementById("foodFeedback");
+      if (r.method === "unresolved") {
+        fb.textContent = `Unresolved: "${r.raw_text}" not found in database (confidence 0%, stored without faking zero).`;
+      } else {
+        fb.textContent = `Resolved "${r.raw_text}" -> ${r.name} (${r.quantity_g}g, ${r.kcal} kcal, ${r.protein_g}g P, ${r.method}, ${Math.round(r.confidence * 100)}%).`;
+      }
+      input.value = "";
+      loadSummary();
+    }
+
+    async function submitExercise(event) {
+      event.preventDefault();
+      const mins = parseFloat(document.getElementById("durationInput").value);
+      const rpe = parseFloat(document.getElementById("rpeInput").value);
+      const day = document.getElementById("datePicker").value;
+      const res = await fetch("/api/exercise", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ duration_min: mins, rpe: rpe, on_date: day }),
+      });
+      const r = await res.json();
+      document.getElementById("exerciseFeedback").textContent =
+        `Logged ${r.duration_min} min at RPE ${r.rpe} (session-RPE = ${r.session_rpe}). Targets recalculated.`;
+      document.getElementById("durationInput").value = "";
+      document.getElementById("rpeInput").value = "";
+      loadSummary();
+    }
+
+    loadSummary();
+  </script>
+</body>
+</html>
