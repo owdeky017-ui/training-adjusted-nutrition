@@ -9,10 +9,10 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from deviation import daily_intake, deviation
-from load import acute_load, chronic_load, load_ratio, session_rpe
-from nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
-from resolver import log_food
+from domain.deviation import daily_intake, deviation
+from domain.load import acute_load, chronic_load, load_ratio, session_rpe
+from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
+from domain.resolver import log_food
 
 BASE = Path(__file__).resolve().parent
 DB = BASE / "data" / "fyp.db"

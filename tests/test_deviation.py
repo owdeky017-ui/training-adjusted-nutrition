@@ -1,4 +1,4 @@
-from deviation import deviation
+from domain.deviation import deviation
 
 target = {"energy_kcal": 3000, "protein_g": 150, "carb_g": 400}
 

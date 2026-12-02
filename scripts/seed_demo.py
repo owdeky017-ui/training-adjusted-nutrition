@@ -8,10 +8,10 @@ from datetime import date, timedelta
 from pathlib import Path
 import sqlite3
 
-from load import acute_load, chronic_load, load_ratio
-from resolver import log_food
+from domain.load import acute_load, chronic_load, load_ratio
+from domain.resolver import log_food
 
-BASE = Path(__file__).resolve().parent
+BASE = Path(__file__).resolve().parent.parent
 DATA = BASE / "data"
 DB = DATA / "fyp.db"
 

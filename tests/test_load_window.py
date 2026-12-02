@@ -1,7 +1,9 @@
+from pathlib import Path
 import sqlite3
-from load import acute_load, chronic_load, load_ratio
+from domain.load import acute_load, chronic_load, load_ratio
 
-conn = sqlite3.connect("data/fyp.db")
+DB = Path(__file__).resolve().parent.parent / "data" / "fyp.db"
+conn = sqlite3.connect(DB)
 conn.execute("PRAGMA foreign_keys = ON")
 conn.execute("DELETE FROM exercise_log")
 

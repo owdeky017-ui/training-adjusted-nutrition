@@ -1,8 +1,8 @@
 import sqlite3
 from pathlib import Path
-from resolver import resolve
+from domain.resolver import resolve
 
-DB = Path(__file__).parent / "data" / "fyp.db"
+DB = Path(__file__).resolve().parent.parent / "data" / "fyp.db"
 
 conn = sqlite3.connect(DB)
 conn.execute("PRAGMA foreign_keys = ON")

@@ -1,4 +1,4 @@
-from load import session_rpe, tanaka_hr_max, trimp
+from domain.load import session_rpe, tanaka_hr_max, trimp
 
 print("session_rpe(7.5, 60) =", session_rpe(7.5, 60))
 print("tanaka_hr_max(22)    =", tanaka_hr_max(22))

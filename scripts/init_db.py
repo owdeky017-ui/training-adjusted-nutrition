@@ -1,7 +1,7 @@
 import sqlite3
 from pathlib import Path
 
-BASE = Path(__file__).parent
+BASE = Path(__file__).resolve().parent.parent
 DATA = BASE / "data"
 DB = DATA / "fyp.db"
 
