@@ -63,6 +63,19 @@ ALIASES = [
     ("broccoli", "broccoli steamed"),
 ]
 
+EXERCISES = [
+    ("Squat_Barbell", "Barbell Squat", "strength", "intermediate", "barbell", '["quadriceps","glutes"]', 5.0),
+    ("Bench_Press_Barbell", "Barbell Bench Press", "strength", "intermediate", "barbell", '["chest","triceps"]', 5.0),
+    ("Deadlift_Barbell", "Barbell Deadlift", "strength", "intermediate", "barbell", '["hamstrings","lower back"]', 6.0),
+    ("Pullup_Bodyweight", "Pull-Up", "strength", "intermediate", "body only", '["lats","biceps"]', 5.0),
+    ("Overhead_Press_Barbell", "Barbell Overhead Press", "strength", "intermediate", "barbell", '["shoulders","triceps"]', 4.5),
+    ("Basketball_Game", "Basketball, Game / Scrimmage", "interval", "intermediate", "none", '["quadriceps","calves"]', 8.0),
+    ("Basketball_Drills", "Basketball, Shooting & Drills", "interval", "beginner", "none", '["quadriceps","shoulders"]', 6.5),
+    ("Running_Steady", "Running, Steady Pace (10 km/h)", "endurance", "intermediate", "none", '["quadriceps","hamstrings"]', 9.8),
+    ("Swimming_Freestyle", "Swimming, Freestyle Moderate", "endurance", "intermediate", "none", '["lats","shoulders"]', 7.0),
+    ("Cycling_Road", "Cycling, Moderate Pace", "endurance", "beginner", "machine", '["quadriceps","glutes"]', 7.5),
+]
+
 NORMAL_WEEK = [(7.0, 50), None, (7.0, 50), None, (7.0, 50), (7.0, 50), None]
 HEAVY_WEEK = [(9.0, 60), (8.0, 60), (8.0, 70), None, (9.0, 60), (8.0, 60), (8.0, 50)]
 DELOAD_WEEK = [None, (6.0, 40), None, (6.0, 40), None, (6.0, 40), None]
@@ -129,9 +142,10 @@ def main():
         [(alias, food_ids[target]) for alias, target in ALIASES],
     )
 
-    conn.execute(
+    conn.executemany(
         "INSERT INTO exercises (source_id, name, category, level, equipment, primary_muscles, met) "
-        "VALUES ('Squat_Barbell', 'Barbell Squat', 'strength', 'intermediate', 'barbell', '[\"quadriceps\",\"glutes\"]', 5.0)"
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        EXERCISES,
     )
 
     start = date(2026, 10, 18)

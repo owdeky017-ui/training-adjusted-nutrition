@@ -1,26 +1,38 @@
-# training-adjusted-nutrition
+# Training-Load-Driven Nutrient Requirements and Intake Deviation
 
 Nutrition targets that move with training load.
 
 ## Structure
 
-- `domain/` — Core calculation modules (`resolver.py`, `load.py`, `nutrition.py`, `deviation.py`)
-- `scripts/` — Database setup and demo data (`init_db.py`, `seed_demo.py`)
-- `tests/` — Module verification scripts
-- `data/` — SQLite schema (`schema.sql`), minimal test seed (`seed.sql`), and generated `fyp.db`
-- `templates/` — Single-page Chart.js web prototype (`index.html`)
-- `main.py` — FastAPI entry point and REST JSON API
+- `domain/` — core calculation modules (`resolver.py`, `load.py`, `nutrition.py`, `deviation.py`)
+- `data/` — SQLite schema (`schema.sql`) and minimal test seed (`seed.sql`)
+- `scripts/` — database init (`init_db.py`), 6-week demo seed (`seed_demo.py`), and USDA API importer (`import_foods.py`)
+- `templates/` — single-page web prototype (`index.html`)
+- `tests/` — unit tests for each domain module
+- `main.py` — FastAPI server and REST JSON endpoints
 
-## Run
+## Run the Web Prototype
 
-    python -m scripts.init_db
-    python -m tests.test_resolver
-    python -m tests.test_load
-    python -m tests.test_load_window
-    python -m tests.test_nutrition
-    python -m tests.test_deviation
+```bash
+pip install -r requirements.txt
+python -m scripts.seed_demo
+python -m scripts.import_foods
+uvicorn main:app --reload
+```
 
-## Web Prototype
+Open `http://127.0.0.1:8000` in a browser.
 
-    python -m scripts.seed_demo
-    uvicorn main:app --reload
+`scripts/import_foods.py` uses the USDA FoodData Central public `DEMO_KEY` by default. Set the `USDA_API_KEY` environment variable to use a personal key.
+
+## Run Unit Tests
+
+```bash
+python -m scripts.init_db
+python -m tests.test_resolver
+python -m tests.test_load
+python -m tests.test_load_window
+python -m tests.test_nutrition
+python -m tests.test_deviation
+```
+
+Re-run `python -m scripts.seed_demo` and `python -m scripts.import_foods` afterwards to restore the 28-day demo dataset.

@@ -15,7 +15,7 @@ INSERT INTO food_aliases (alias_norm, food_id) VALUES
 
 INSERT INTO food_log (user_id, logged_at, raw_text, food_id, quantity_g, kcal, protein_g, carb_g, fat_g, confidence, method)
 VALUES
- (1, '2026-11-07T08:15:00', 'a bowl of porridge',         3,  40, 150,  4.4, 24.0, 2.8, 0.72, 'fuzzy'),
+ (1, '2026-11-07T08:15:00', 'a bowl of porridge',         3,  40, 150,  4.4, 24.0, 2.8, 0.72, 'alias'),
  (1, '2026-11-07T13:30:00', '200g chicken breast',        1, 200, 330, 62.0,  0.0, 7.2, 0.95, 'exact'),
  (1, '2026-11-07T19:45:00', 'two slices wholemeal bread', 2,  76, 188,  9.9, 31.2, 2.6, 0.88, 'alias');
 

@@ -37,6 +37,9 @@
     }
     h1 { margin: 0; font-size: 1.35rem; }
     .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .demo-links { margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
+    .demo-links a { color: var(--muted); text-decoration: underline; margin-right: 8px; cursor: pointer; }
+    .demo-links a:hover { color: var(--accent); }
     .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .controls input[type="date"], .btn {
       padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border);
@@ -45,6 +48,16 @@
     .btn:hover { border-color: var(--accent); color: var(--accent); }
     .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
     .btn-primary:hover { background: #1d4ed8; color: #fff; }
+    .status-bar {
+      font-size: 0.83rem; color: var(--muted); background: var(--card);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 14px; margin-bottom: 14px;
+    }
+    .btn-del {
+      border: none; background: transparent; color: var(--muted);
+      cursor: pointer; font-size: 0.95rem; padding: 2px 6px; border-radius: 4px;
+    }
+    .btn-del:hover { background: var(--red-bg); color: var(--red); }
     .alert {
       display: none; padding: 12px 16px; border-radius: 10px;
       background: var(--amber-bg); color: var(--amber); border: 1px solid #fcd34d;
@@ -95,15 +108,21 @@
       <div>
         <h1>Training-Load-Driven Nutrient Requirements</h1>
         <p class="subtitle">Nutrition targets that move with training load</p>
+        <div class="demo-links">
+          Demo jump:
+          <a onclick="jumpDate('2026-11-14')">Normal (Nov 14)</a>
+          <a onclick="jumpDate('2026-11-21')">Heavy / False Green (Nov 21)</a>
+          <a onclick="jumpDate('2026-11-28')">Deload (Nov 28)</a>
+        </div>
       </div>
       <div class="controls">
-        <button class="btn" onclick="jumpDate('2026-11-14')">Normal (Nov 14)</button>
-        <button class="btn" onclick="jumpDate('2026-11-21')">Heavy / False Green (Nov 21)</button>
-        <button class="btn" onclick="jumpDate('2026-11-28')">Deload (Nov 28)</button>
+        <button class="btn" onclick="stepDate(-1)">&larr; Prev</button>
         <input id="datePicker" type="date" value="{{ default_date }}" onchange="loadSummary()" />
+        <button class="btn" onclick="stepDate(1)">Next &rarr;</button>
       </div>
     </header>
 
+    <div id="statusBar" class="status-bar">Loading profile and food database...</div>
     <div id="falseGreenAlert" class="alert"></div>
 
     <div class="grid-4">
@@ -178,6 +197,7 @@
               <th>g</th>
               <th>kcal / P / C</th>
               <th>Conf.</th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="foodTable"></tbody>
@@ -192,6 +212,7 @@
               <th>Minutes</th>
               <th>RPE</th>
               <th>session-RPE</th>
+              <th></th>
             </tr>
           </thead>
           <tbody id="exerciseTable"></tbody>
@@ -225,6 +246,14 @@
 
     function jumpDate(day) {
       document.getElementById("datePicker").value = day;
+      loadSummary();
+    }
+
+    function stepDate(delta) {
+      const picker = document.getElementById("datePicker");
+      const [y, m, d] = picker.value.split("-").map(Number);
+      const next = new Date(Date.UTC(y, m - 1, d + delta));
+      picker.value = next.toISOString().slice(0, 10);
       loadSummary();
     }
 
@@ -315,6 +344,11 @@
       const data = await res.json();
       lastData = data;
 
+      const p = data.profile;
+      document.getElementById("statusBar").textContent =
+        `Profile: ${p.weight_kg} kg · ${p.height_cm} cm · ${p.age}y · ${p.sex} · Activity ${p.activity_factor} | ` +
+        `Food DB: ${data.food_count} items (USDA API + seed)`;
+
       const t = data.today;
       const ratioText = t.load.ratio == null ? "No baseline" : `${t.load.ratio}x`;
       document.getElementById("loadRatio").textContent = ratioText;
@@ -399,6 +433,16 @@
         `Logged ${r.duration_min} min at RPE ${r.rpe} (session-RPE = ${r.session_rpe}). Targets recalculated.`;
       document.getElementById("durationInput").value = "";
       document.getElementById("rpeInput").value = "";
+      loadSummary();
+    }
+
+        async function deleteFood(id) {
+      await fetch(`/api/food/${id}`, { method: "DELETE" });
+      loadSummary();
+    }
+
+    async function deleteExercise(id) {
+      await fetch(`/api/exercise/${id}`, { method: "DELETE" });
       loadSummary();
     }
 

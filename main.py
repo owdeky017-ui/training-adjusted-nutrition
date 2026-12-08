@@ -183,6 +183,8 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
                     "false_green": snap["false_green"],
                 }
             )
+        
+        food_count = conn.execute("SELECT COUNT(*) FROM foods").fetchone()[0]
 
         return {
             "profile": profile,
@@ -190,6 +192,7 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
             "food_logs": [dict(r) for r in food_rows],
             "exercise_logs": exercise_logs,
             "series": series,
+            "food_count": food_count,
         }
     finally:
         conn.close()
@@ -225,5 +228,39 @@ def add_exercise(payload: ExerciseInput):
             "rpe": payload.rpe,
             "session_rpe": session_rpe(payload.rpe, payload.duration_min),
         }
+    finally:
+        conn.close()
+
+
+@app.delete("/api/food/{log_id}")
+def delete_food(log_id: int):
+    """Remove one food log entry owned by the active user."""
+    conn = _connect()
+    try:
+        cur = conn.execute(
+            "DELETE FROM food_log WHERE id = ? AND user_id = ?",
+            (log_id, USER_ID),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Food log not found")
+        return {"deleted": log_id}
+    finally:
+        conn.close()
+
+
+@app.delete("/api/exercise/{log_id}")
+def delete_exercise(log_id: int):
+    """Remove one training log entry owned by the active user."""
+    conn = _connect()
+    try:
+        cur = conn.execute(
+            "DELETE FROM exercise_log WHERE id = ? AND user_id = ?",
+            (log_id, USER_ID),
+        )
+        conn.commit()
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Exercise log not found")
+        return {"deleted": log_id}
     finally:
         conn.close()
