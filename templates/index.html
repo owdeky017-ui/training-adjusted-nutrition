@@ -294,8 +294,8 @@
         },
       }[activeMetric];
 
-      const pointColors = series.map(d => (d.false_green ? "#b91c1c" : "#2563eb"));
-      const pointRadii = series.map(d => (d.false_green ? 5 : 3));
+      const pointColors = series.map(d => (activeMetric === "protein" && d.false_green ? "#b91c1c" : "#2563eb"));
+      const pointRadii = series.map(d => (activeMetric === "protein" && d.false_green ? 5 : 3));
 
       if (chart) chart.destroy();
       chart = new Chart(document.getElementById("trendChart"), {
@@ -381,8 +381,9 @@
               <td>${r.quantity_g ?? "-"}</td>
               <td>${r.kcal != null ? `${r.kcal} / ${r.protein_g}g / ${r.carb_g}g` : "-"}</td>
               <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : "-"}</td>
+              <td><button class="btn-del" onclick="deleteFood(${r.id})" title="Delete">&times;</button></td>
             </tr>`).join("")
-        : '<tr><td colspan="5" class="meta">No food logged on this date.</td></tr>';
+        : '<tr><td colspan="6" class="meta">No food logged on this date.</td></tr>';
 
       const exBody = document.getElementById("exerciseTable");
       exBody.innerHTML = data.exercise_logs.length
@@ -392,8 +393,9 @@
               <td>${r.duration_min ?? "-"}</td>
               <td>${r.rpe ?? "-"}</td>
               <td>${r.session_rpe ?? "-"}</td>
+              <td><button class="btn-del" onclick="deleteExercise(${r.id})" title="Delete">&times;</button></td>
             </tr>`).join("")
-        : '<tr><td colspan="4" class="meta">Rest day (no training logged).</td></tr>';
+        : '<tr><td colspan="5" class="meta">Rest day (no training logged).</td></tr>';
 
       renderChart(data.series);
     }
