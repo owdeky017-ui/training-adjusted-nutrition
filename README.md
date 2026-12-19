@@ -55,6 +55,10 @@ is available for carb_g and energy_kcal in their respective units. Remaining is
 max(0, target − intake), even within the ±10% status band. Positive differences
 still show excess intake. Check today.incomplete_food_count before using these
 figures for planning. Missing nutrient values make the totals provisional.
+For each date, the API counts foods missing energy, protein or carbohydrate once.
+The dashboard warning and the red protein markers share the same `false_green`
+flag. It requires a complete log, a fixed protein status of `on target` or `over`,
+and a load-adjusted status of `under`. A partial day still shows the recorded totals.
 
 ## Schema migrations with Alembic
 
@@ -164,6 +168,12 @@ header when testing the API with an HTTP client and preserve the session cookie.
 The UI also sends `X-Account-ID` to detect stale tabs after an account switch.
 Only the session determines ownership.
 
+Swagger UI at `/docs` omits this custom header by default, so its write requests
+receive HTTP 403. Use the dashboard or the API test client for writes. When adding
+a Vite frontend, proxy relative `/api` requests to FastAPI and preserve the original
+Host and Origin so that the server can check they match. Different ports create
+different origins even when the scheme and hostname match.
+
 This is a local prototype. Secure cookies require HTTPS except on loopback HTTP.
 Registration and login share a per-process limit of 15 attempts per IP per minute.
 Email verification, password recovery and distributed throttling are outside this
@@ -186,6 +196,10 @@ dependencies once. This also installs the application requirements.
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
+
+The [Starlette TestClient](https://starlette.dev/testclient/) used by FastAPI
+uses `httpx2`. A clean Python 3.13 environment with FastAPI 0.168.3, Starlette
+1.11.2 and httpx2 2.18.1 passed the suite without the legacy `httpx` package.
 
 Run the whole suite, one folder, or one parameterised example:
 

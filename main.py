@@ -120,12 +120,13 @@ def _day_snapshot(session, user_id, profile, resting, day_str):
     fixed_t = targets(profile["weight_kg"], resting, profile["activity_factor"], None)
     dyn_t = targets(profile["weight_kg"], resting, profile["activity_factor"], ratio)
 
-    intake = daily_intake(session, user_id, day_str)
+    intake, missing = daily_intake(session, user_id, day_str)
     fixed_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], fixed_t)
     dyn_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], dyn_t)
 
     false_green = (
-        fixed_dev["protein_g"]["status"] != "under"
+        missing == 0
+        and fixed_dev["protein_g"]["status"] != "under"
         and dyn_dev["protein_g"]["status"] == "under"
     )
 
@@ -140,6 +141,7 @@ def _day_snapshot(session, user_id, profile, resting, day_str):
         "fixed_targets": fixed_t,
         "dynamic_targets": dyn_t,
         "intake": intake,
+        "incomplete_food_count": missing,
         "deviation": dyn_dev,
         "fixed_deviation": fixed_dev,
         "false_green": false_green,
@@ -195,11 +197,6 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         )
         food_rows = session.execute(food_query).mappings().all()
 
-        today["incomplete_food_count"] = sum(
-            any(row[key] is None for key in ("kcal", "protein_g", "carb_g"))
-            for row in food_rows
-        )
-
         exercise_query = (
             select(ExerciseLog.id, ExerciseLog.performed_at, ExerciseLog.duration_min, ExerciseLog.rpe)
             .where(ExerciseLog.user_id == user_id, func.date(ExerciseLog.performed_at) == end_day.isoformat())
@@ -235,6 +232,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
                     "carb_dynamic": snap["dynamic_targets"]["carb_g"],
                     "energy_intake": snap["intake"]["energy_kcal"],
                     "energy_dynamic": snap["dynamic_targets"]["energy_kcal"],
+                    "incomplete_food_count": snap["incomplete_food_count"],
                     "false_green": snap["false_green"],
                 }
             )

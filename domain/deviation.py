@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from models import FoodLog
 
@@ -51,14 +51,17 @@ def deviation(intake_kcal, protein_g, carb_g, target, tolerance=TOLERANCE):
 
 
 def daily_intake(session, user_id, on_date):
-    """Sum recorded values for one user and day."""
+    """Return recorded totals and the number of foods missing any tracked value."""
     day = date.fromisoformat(on_date)
+    incomplete = or_(FoodLog.kcal.is_(None), FoodLog.protein_g.is_(None), FoodLog.carb_g.is_(None))
     stmt = select(
-        func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g)
+        func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g),
+        func.count().filter(incomplete),
     ).where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == day.isoformat())
-    row = session.execute(stmt).one()
-    return {
-        "energy_kcal": round(float(row[0] or 0), 1),
-        "protein_g": round(float(row[1] or 0), 1),
-        "carb_g": round(float(row[2] or 0), 1),
+    kcal, protein, carbs, missing = session.execute(stmt).one()
+    totals = {
+        "energy_kcal": round(float(kcal or 0), 1),
+        "protein_g": round(float(protein or 0), 1),
+        "carb_g": round(float(carbs or 0), 1),
     }
+    return totals, missing

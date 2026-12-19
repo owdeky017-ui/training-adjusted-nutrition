@@ -395,12 +395,13 @@
         ? `${missing} food ${missing === 1 ? "entry has" : "entries have"} missing values. ` +
           "Intake and remaining amounts use only recorded nutrient values."
         : "";
-      if (t.false_green && !missing) {
+      if (t.false_green) {
         alertBox.style.display = "block";
+        const fixedStatus = t.fixed_deviation.protein_g.status;
         alertBox.textContent =
-          `False-green day detected on ${t.date}: a traditional fixed target (${t.fixed_targets.protein_g} g protein) ` +
-          `marks intake (${t.intake.protein_g} g) as on target, but the load-adjusted target (${t.dynamic_targets.protein_g} g) ` +
-          `flags a ${Math.abs(t.deviation.protein_g.pct)}% protein shortfall.`;
+          `False-green day on ${t.date}. The fixed target (${t.fixed_targets.protein_g} g) ` +
+          `classifies your protein intake (${t.intake.protein_g} g) as ${fixedStatus}. ` +
+          `You are ${Math.abs(t.deviation.protein_g.pct)}% below the load-adjusted target (${t.dynamic_targets.protein_g} g).`;
       } else {
         alertBox.style.display = "none";
       }

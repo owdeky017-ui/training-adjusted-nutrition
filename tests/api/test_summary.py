@@ -53,6 +53,42 @@ def test_demo_phases_and_protein_warning(summary, monkeypatch, sign_in_owner):
     assert light["false_green"] is False
 
 
+@pytest.mark.parametrize("protein, fixed_status", [(125, "on target"), (139, "over")])
+def test_protein_warning_matches_history_and_requires_complete_logs(
+    summary, session, protein, fixed_status
+):
+    day = "2026-12-20"
+    session.add_all([
+        ExerciseLog(user_id=1, performed_at=f"{day}T08:00:00", duration_min=60, rpe=7),
+        FoodLog(user_id=1, logged_at=f"{day}T12:00:00", raw_text="meal",
+                kcal=1500, protein_g=protein, carb_g=200),
+    ])
+    session.commit()
+    complete = summary(day)
+    today = complete["today"]
+    assert today["fixed_deviation"]["protein_g"]["status"] == fixed_status
+    assert today["deviation"]["protein_g"]["status"] == "under"
+    assert today["false_green"] is complete["series"][-1]["false_green"] is True
+    assert summary("2026-12-21")["series"][-2]["false_green"] is True
+
+    # One food with two missing values counts once, even when protein is known.
+    extra = FoodLog(user_id=1, logged_at=f"{day}T18:00:00", raw_text="snack", protein_g=0)
+    session.add(extra)
+    session.commit()
+    partial = summary(day)
+    assert partial["today"]["incomplete_food_count"] == 1
+    assert partial["today"]["false_green"] is partial["series"][-1]["false_green"] is False
+    history = summary("2026-12-21")["series"]
+    assert history[-2]["date"] == day
+    assert history[-2]["false_green"] is False
+    assert history[-2]["incomplete_food_count"] == 1
+    assert history[-1]["incomplete_food_count"] == 0
+
+    extra.kcal, extra.carb_g = 40, 10
+    session.commit()
+    assert summary("2026-12-21")["series"][-2]["false_green"] is True
+
+
 def test_other_users_logs_excluded_and_cannot_be_deleted(client, summary, session):
     """Only the authenticated account owns its records."""
     before = summary()
