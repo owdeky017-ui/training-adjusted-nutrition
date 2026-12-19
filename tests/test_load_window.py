@@ -1,10 +1,7 @@
-from pathlib import Path
-import sqlite3
 from domain.load import acute_load, chronic_load, load_ratio
+from tests.fixtures import seed_database
 
-DB = Path(__file__).resolve().parent.parent / "data" / "fyp.db"
-conn = sqlite3.connect(DB)
-conn.execute("PRAGMA foreign_keys = ON")
+conn = seed_database()
 conn.execute("DELETE FROM exercise_log")
 
 rows = [

@@ -1,11 +1,7 @@
-import sqlite3
-from pathlib import Path
 from domain.resolver import resolve
+from tests.fixtures import seed_database
 
-DB = Path(__file__).resolve().parent.parent / "data" / "fyp.db"
-
-conn = sqlite3.connect(DB)
-conn.execute("PRAGMA foreign_keys = ON")
+conn = seed_database()
 
 cases = [
     "200g chicken breast grilled",
