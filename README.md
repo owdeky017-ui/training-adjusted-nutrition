@@ -7,17 +7,19 @@ Nutrition targets that move with training load.
 - `domain/` — core calculation modules (`resolver.py`, `load.py`, `nutrition.py`, `deviation.py`)
 - `data/` — frozen pre-Alembic snapshot (`schema.sql`) and minimal test seed (`seed.sql`)
 - `scripts/` — database init (`init_db.py`), 6-week demo seed (`seed_demo.py`), and USDA API importer (`import_foods.py`)
-- `templates/` — sign-in, registration, initial profile and dashboard pages
+- `templates/` — sign-in, registration, initial setup, personal profile and dashboard pages
 - `tests/` — pytest unit, integration and API tests
 - `migrations/` — Alembic revisions, configuration and SQLite compatibility helpers
 - `database.py` — SQLite connections and safe database creation
 - `auth.py` — registration, sign-in, session lookup, sign-out and initial profile setup
+- `domain/profiles.py` — shared profile validation, daily versions and date lookup
 - `main.py` — FastAPI server and REST JSON endpoints
 
 ## SQLAlchemy in this project
 
-`models.py` maps the seven original tables in `data/schema.sql` and the
-`login_sessions` table introduced in revision `0002`. The app opens existing
+`models.py` maps the seven original tables in `data/schema.sql`, the
+`login_sessions` table from revision `0002` and `profile_history` from `0003`.
+The app opens existing
 files only. Importing the models never creates tables or migrates data.
 Setup applies Alembic revisions to a private file before seeding it. The date expressions,
 database defaults and food import conflict handling require review for PostgreSQL.
@@ -178,6 +180,32 @@ This is a local prototype. Secure cookies require HTTPS except on loopback HTTP.
 Registration and login share a per-process limit of 15 attempts per IP per minute.
 Email verification, password recovery and distributed throttling are outside this
 version. Protect the SQLite files and backups separately from web access.
+
+### Personal profile and daily history
+
+After initial setup, open **My profile** from the dashboard. Edit weight, height,
+age, sex for the BMR calculation or usual activity level. Save changes to apply
+them from the server's current local date. Demo mode uses its reference day,
+28 November 2026. Viewing an older dashboard date does not backdate an edit.
+Age is entered manually. Discard edits restores the last saved form values.
+
+The initial profile is the baseline for dates before the first change. Existing
+databases have no earlier measurements to reconstruct. Revision `0003` adds an
+empty history table and leaves the current rows in place. On the first change
+of each day, the app archives the previous inputs and updates the current row
+in a single transaction. A second save that day corrects that day's values.
+Downgrading to `0002` removes archived measurements. Back up the file first.
+
+- `GET /api/profile` returns the signed-in user's `current` values, `version`,
+  the date an edit takes effect (`effective_on`) and chronological `history`.
+  The baseline has a null `effective_from`. The last entry is current.
+- `PUT /api/profile` accepts the five fields from `current` together with the
+  returned `version`. A stale version gets HTTP 409. Reload before retrying.
+  The server supplies both ownership and the effective date.
+- `GET /api/summary` selects the inputs in effect on the requested date. Each
+  chart point uses its own day's measurements for fixed and dynamic targets,
+  including `protein_fixed`, `carb_fixed` and `energy_fixed`. Historical targets
+  are recalculated from those inputs and the training log using the current formulas.
 
 ### Optional food import
 

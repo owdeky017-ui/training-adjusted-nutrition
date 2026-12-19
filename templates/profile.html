@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My profile · Training &amp; Nutrition</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { font-family: "Segoe UI", system-ui, sans-serif; color: #152b4c; background: #f3f6fb; --line: #dce5f1; --muted: #526785; --blue: #215ccd }
+    body, h1, h2, p { margin: 0 }
+    nav { background: #10274d; color: white }
+    .wrap { max-width: 1050px; padding: 0 24px; margin: auto }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap }
+    nav .row { padding-block: 16px }
+    a, button { font: inherit; font-weight: 600; cursor: pointer; color: var(--blue); text-decoration: none }
+    a:hover, button.link:hover { text-decoration: underline }
+    .brand { display: inline-flex; gap: 10px; align-items: center; font-size: 16px }
+    nav a, nav button { color: white }
+    .account { display: flex; align-items: center; gap: 18px; font-size: 14px; min-width: 0 }
+    .email { color: #cfdef8; overflow-wrap: anywhere }
+    button { border: 0; background: transparent; padding: 0 }
+    .back { font-size: 14px; display: inline-block; margin: 27px 0 15px }
+    h1 { font-size: clamp(29px,4vw,36px); letter-spacing: -.035em; line-height: 1.2 }
+    h2 { font-size: 20px; letter-spacing: -.02em }
+    .muted, p { font-size: 14px; color: var(--muted); line-height: 1.55 }
+    header p { margin-top: 6px; font-size: 15px }
+    .grid { display: grid; grid-template-columns: 1.04fr 1fr; gap: 20px; margin: 23px 0 36px; align-items: start }
+    .card { min-width: 0; background: white; border-radius: 17px; padding: 26px; border: 1px solid var(--line); box-shadow: 0 4px 14px #14336705 }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px }
+    fieldset { border: 0; margin: 0; min-width: 0; padding: 0 }
+    .field { margin-top: 18px; min-width: 0 }
+    label { display: block; font-size: 14px; margin-bottom: 7px; font-weight: 600 }
+    input, select { font: inherit; font-size: 16px; border: 1px solid #becce0; border-radius: 9px; background: white; color: inherit; padding: 10px; width: 100%; height: 45px }
+    :focus-visible { outline: 3px solid #88b8ff; outline-offset: 3px }
+    .note { margin: 20px 0; border-left: 3px solid #72a5ff; padding: 0 0 0 13px; font-size: 13px }
+    .primary { color: white; background: var(--blue); padding: 12px 19px; border-radius: 9px; font-size: 15px }
+    .primary:hover { background: #114bb4 }
+    button:disabled { opacity: .53; cursor: default }
+    .actions { justify-content: flex-start; gap: 20px; font-size: 14px }
+    #feedback:not(:empty) { color: #116248; background: #e6f7ee; padding: 12px; margin-top: 16px; border-radius: 8px }
+    #feedback.error:not(:empty) { color: #982c24; background: #fff0ef }
+    #reload { font-size: 14px; margin-top: 12px }
+    .metric { background: linear-gradient(110deg,#113368,#174caa); color: white; border-radius: 13px; margin: 18px 0 22px; padding: 19px 21px }
+    .metric p { color: #dfedff; font-size: 13px }
+    #weightValue { font-size: 34px; font-weight: 650; letter-spacing: -.035em; font-variant-numeric: tabular-nums }
+    #delta { margin-top: 5px }
+    #spark { width: 118px; height: 50px }
+    .history-head { font-size: 14px; font-weight: 600 }
+    #entries { max-height: 375px; overflow-y: auto; margin: 8px 0 14px }
+    details { border-bottom: 1px solid var(--line) }
+    summary { font-size: 14px; cursor: pointer; display: flex; gap: 8px; align-items: center; padding: 14px 0; list-style: none }
+    summary::-webkit-details-marker { display: none }
+    summary::after { content: "+"; color: var(--blue); font-size: 19px; width: 16px; text-align: center }
+    details[open] summary::after { content: "−" }
+    summary strong { margin-left: auto; white-space: nowrap }
+    .tag { color: #184dae; background: #eaf2ff; padding: 3px 8px; font-size: 12px; font-weight: 600; border-radius: 12px }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; font-size: 13px; margin: 0 0 15px; color: var(--muted) }
+    dd { font-weight: 600; color: #1c385e; margin: 0; text-align: right }
+    @media(max-width:760px) {
+      .wrap { padding-inline: 16px }
+      .grid { grid-template-columns: minmax(0,1fr); gap: 16px }
+      .card { padding: 20px }
+      .email { display: none }
+      .brand { font-size: 14px }
+      .pair { gap: 12px }
+      #spark { width: 80px }
+      .back { margin: 19px 0 12px }
+      summary { font-size: 13px; gap: 5px }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="wrap row">
+      <a class="brand" href="/">
+        <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#326af0"/><path d="M5 19h6l4-9 5 16 4-10h7" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Training &amp; Nutrition
+      </a>
+      <div class="account"><span class="email">{{ account.email }}</span><button class="link" type="button" onclick="signOut()">Sign out</button></div>
+    </div>
+  </nav>
+  <main class="wrap">
+    <a class="back" href="/">← Dashboard</a>
+    <header>
+      <h1>My profile</h1>
+      <p>These details set your baseline for daily energy, protein and carbohydrate targets.</p>
+    </header>
+    <div class="grid">
+      <section class="card">
+        <h2>Measurements &amp; activity</h2>
+        <form id="profileForm" method="post">
+          <fieldset id="fields" disabled>
+            {% include "profile_fields.html" %}
+            <p class="note">{% if demo %}Demo updates apply from{% else %}Changes apply from{% endif %} <strong id="effective">today</strong>. Earlier days keep their original values. Saving again on the same day replaces that day's entry.</p>
+            <div class="row actions">
+              <button type="submit" class="primary" id="save" disabled>Save changes</button>
+              <button type="button" class="link" id="reset" disabled>Discard edits</button>
+            </div>
+          </fieldset>
+          <p role="status" id="feedback">Loading your profile…</p>
+          <button type="button" class="link" id="reload" hidden>Reload saved profile</button>
+        </form>
+      </section>
+      <section class="card">
+        <h2>Profile history</h2>
+        <div class="metric">
+          <div class="row">
+            <div><p>Current weight</p><span id="weightValue">—</span> kg</div>
+            <svg id="spark" viewBox="0 0 120 50" role="img" aria-label="Weight by saved profile, oldest to newest" style="display:none">
+              <polyline stroke="#95dcff" fill="none" stroke-linecap="round" stroke-width="3" stroke-linejoin="round"></polyline>
+              <circle r="4" fill="white"></circle>
+            </svg>
+          </div>
+          <p id="delta"></p>
+        </div>
+        <div class="history-head">Saved profiles</div>
+        <div id="entries"></div>
+        <p>Open an entry to see the measurements used for that period.</p>
+        <template id="entry">
+          <details>
+            <summary><span class="date"></span><span class="tag">Current</span><strong></strong></summary>
+            <dl>
+              <dt>Height</dt><dd></dd>
+              <dt>Age</dt><dd></dd>
+              <dt>Sex for BMR</dt><dd></dd>
+              <dt>Activity</dt><dd></dd>
+            </dl>
+          </details>
+        </template>
+      </section>
+    </div>
+  </main>
+  {% include "session.html" %}
+  <script>
+    const byId = id => document.getElementById(id);
+    const form = byId("profileForm");
+    const fields = byId("fields");
+    const activity = byId("activity");
+    const feedback = byId("feedback");
+    const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    const dateText = value => value ? dateFormat.format(new Date(value)) : "Initial profile";
+    let saved;
+
+    function activityName(value) {
+      return Array.from(activity.options).find(o => o.value === String(value))?.text || "Custom";
+    }
+
+    function renderHistory(history) {
+      const current = history.at(-1);
+      const change = current.weight_kg - history[0].weight_kg;
+      byId("weightValue").textContent = current.weight_kg;
+      byId("delta").textContent = history.length === 1 ? "Your starting measurement" :
+        `${change > 0 ? "+" : ""}${Number(change.toFixed(2))} kg since your initial profile`;
+      const spark = byId("spark");
+      spark.style.display = history.length > 1 ? "block" : "none";
+      if (history.length > 1) {
+        const weights = history.map(p => p.weight_kg);
+        const low = Math.min(...weights), high = Math.max(...weights);
+        const points = weights.map((w, i) => [
+          5 + 110 * i / (weights.length - 1), high === low ? 25 : 44 - (w - low) * 38 / (high - low)
+        ]);
+        spark.querySelector("polyline").setAttribute("points", points.map(p => p.join(",")).join(" "));
+        const dot = spark.querySelector("circle");
+        dot.setAttribute("cx", points.at(-1)[0]);
+        dot.setAttribute("cy", points.at(-1)[1]);
+      }
+
+      byId("entries").replaceChildren();
+      for (const entry of [...history].reverse()) {
+        const node = byId("entry").content.firstElementChild.cloneNode(true);
+        node.open = entry === current;
+        node.querySelector(".date").textContent = dateText(entry.effective_from);
+        node.querySelector(".tag").hidden = entry !== current;
+        node.querySelector("strong").textContent = `${entry.weight_kg} kg`;
+        const details = [
+          entry.height_cm ? `${entry.height_cm} cm` : "—",
+          entry.age ? `${entry.age} years` : "—",
+          entry.sex === "male" ? "Male" : entry.sex === "female" ? "Female" : "—",
+          `${activityName(entry.activity_factor)} (${entry.activity_factor})`
+        ];
+        node.querySelectorAll("dd").forEach((el, i) => el.textContent = details[i]);
+        byId("entries").append(node);
+      }
+    }
+
+    function show(data, message) {
+      saved = data;
+      if (activityName(data.current.activity_factor) === "Custom") {
+        activity.add(new Option("Custom", data.current.activity_factor));
+      }
+      for (const [name, value] of Object.entries(data.current)) form.elements[name].value = value ?? "";
+      byId("effective").textContent = dateText(data.effective_on);
+      renderHistory(data.history);
+      fields.disabled = false;
+      byId("save").disabled = byId("reset").disabled = true;
+      byId("reload").hidden = true;
+      feedback.className = "";
+      feedback.textContent = message;
+    }
+
+    function fail(error) {
+      feedback.className = "error";
+      feedback.textContent = error.message;
+      byId("reload").hidden = false;
+    }
+
+    async function loadProfile() {
+      try {
+        const res = await apiFetch("/api/profile");
+        show(await res.json(), "");
+      } catch (error) { fail(error); }
+    }
+
+    form.addEventListener("input", () => {
+      const dirty = Object.entries(saved.current).some(([name, value]) =>
+        form.elements[name].value !== String(value ?? ""));
+      byId("save").disabled = byId("reset").disabled = !dirty;
+      feedback.textContent = "";
+    });
+    byId("reset").onclick = () => show(saved, "");
+    byId("reload").onclick = loadProfile;
+    window.addEventListener("profile-updated", () => {
+      if (byId("save").disabled) loadProfile();
+      else fail(new Error("Your profile changed in another tab. Reload before saving."));
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (byId("save").disabled) return;
+      const body = Object.fromEntries(new FormData(form));
+      body.version = saved.version;
+      fields.disabled = true;
+      try {
+        const res = await apiFetch("/api/profile", {
+          method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+        });
+        show(await res.json(), "Changes saved. Your dashboard now uses these measurements.");
+        channel?.postMessage("profile-updated");
+      } catch (error) {
+        fields.disabled = false;
+        fail(error);
+      }
+    });
+    loadProfile();
+  </script>
+</body>
+</html>

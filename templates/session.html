@@ -1,7 +1,13 @@
 <script>
   const pageAccount = {{ (account.id if account else none) | tojson }};
   const channel = "BroadcastChannel" in window ? new BroadcastChannel("fyp-account") : null;
-  if (channel) channel.onmessage = () => location.replace("/");
+  if (channel) channel.onmessage = event => {
+    if (event.data === "profile-updated") {
+      window.dispatchEvent(new Event("profile-updated"));
+    } else {
+      location.replace("/");
+    }
+  };
   window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
 
   function accountChanged(path) {

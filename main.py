@@ -8,16 +8,17 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from sqlalchemy import delete, func, select
 
 from auth import CurrentAccount, lookup_account, router as auth_router
 from database import SessionLocal, database_path
-from models import ExerciseLog, Food, FoodLog, Profile
+from models import ExerciseLog, Food, FoodLog
 from domain.deviation import daily_intake, deviation
 from domain.load import acute_load, chronic_load, load_ratio, session_rpe
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
+from domain.profiles import ProfileConflict, ProfileEdit, ProfileValues, load_timeline, update_profile
 from domain.resolver import log_food
 
 BASE = Path(__file__).resolve().parent
@@ -52,6 +53,8 @@ async def web_policy(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     # FastAPI validation details can include the original request body.
+    if request.url.path == "/api/profile":
+        return JSONResponse({"detail": "Check your profile values and try again."}, status_code=422)
     if request.url.path.startswith("/api/auth/"):
         detail = "Check your email and password."
         if request.url.path.endswith("/register"):
@@ -100,19 +103,15 @@ def _load_phase(ratio):
     return "normal"
 
 
-def _get_profile(session, user_id):
-    """Fetch the active user's physical profile."""
-    stmt = select(
-        Profile.weight_kg, Profile.height_cm, Profile.age, Profile.sex, Profile.activity_factor
-    ).where(Profile.user_id == user_id)
-    row = session.execute(stmt).mappings().one_or_none()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Profile not found")
-    return dict(row)
+def _require_profile(timeline):
+    if timeline is None:
+        raise HTTPException(404, "Profile not found")
+    return timeline
 
 
-def _day_snapshot(session, user_id, profile, resting, day_str):
-    """Compute load, dynamic targets, fixed targets and deviations for one day."""
+def _day_snapshot(session, user_id, profile, day_str):
+    """Use the measurement values in effect for this specific day."""
+    resting = bmr(profile["weight_kg"], profile["height_cm"], profile["age"], profile["sex"])
     acute = acute_load(session, user_id, day_str, metric="session_rpe")
     chronic = chronic_load(session, user_id, day_str, metric="session_rpe")
     ratio = load_ratio(acute, chronic)
@@ -173,6 +172,35 @@ def index(request: Request, on_date: str | None = None):
     )
 
 
+@app.get("/profile", response_class=HTMLResponse)
+def profile_page(request: Request):
+    account = lookup_account(request)
+    if not account:
+        return RedirectResponse("/login", status_code=303)
+    if not account.profile_ready:
+        return RedirectResponse("/", status_code=303)
+    return TEMPLATES.TemplateResponse(
+        request, "profile.html", {"account": account, "demo": database_path().name == "demo.db"}
+    )
+
+
+@app.get("/api/profile", tags=["Profile"])
+def get_profile(account: CurrentAccount):
+    with SessionLocal() as db:
+        return _require_profile(load_timeline(db, account.id)).as_dict(default_date())
+
+
+@app.put("/api/profile", tags=["Profile"])
+def edit_profile(payload: ProfileEdit, account: CurrentAccount):
+    today = default_date()
+    try:
+        with SessionLocal.begin() as db:
+            timeline = _require_profile(update_profile(db, account.id, payload, today))
+            return timeline.as_dict(today)
+    except ProfileConflict as exc:
+        raise HTTPException(409, "Profile changed. Reload this page before saving again.") from exc
+
+
 @app.get("/api/summary")
 def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28):
     """Return daily summary, logs and multi-day trend series."""
@@ -180,12 +208,18 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
     if on_date is None:
         on_date = default_date()
     end_day = _parse_date(on_date)
+    on_date = end_day.isoformat()
     span = max(7, min(days, 60))
 
+    start_day = end_day - timedelta(days=span - 1)
     with SessionLocal() as session:
-        profile = _get_profile(session, user_id)
-        resting = bmr(profile["weight_kg"], profile["height_cm"], profile["age"], profile["sex"])
-        today = _day_snapshot(session, user_id, profile, resting, on_date)
+        timeline = _require_profile(load_timeline(session, user_id, start_day.isoformat()))
+        try:
+            ProfileValues.model_validate(timeline.current)
+        except ValidationError as exc:
+            raise HTTPException(409, "Complete your profile before calculating targets.") from exc
+        profile = timeline.on(on_date)
+        today = _day_snapshot(session, user_id, profile, on_date)
 
         food_query = (
             select(FoodLog.id, FoodLog.logged_at, FoodLog.raw_text, Food.name,
@@ -215,11 +249,12 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
             for r in ex_rows
         ]
 
-        start_day = end_day - timedelta(days=span - 1)
         series = []
         for offset in range(span):
             d_str = (start_day + timedelta(days=offset)).isoformat()
-            snap = today if d_str == on_date else _day_snapshot(session, user_id, profile, resting, d_str)
+            snap = today if d_str == on_date else _day_snapshot(
+                session, user_id, timeline.on(d_str), d_str
+            )
             series.append(
                 {
                     "date": d_str,
@@ -230,8 +265,10 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
                     "protein_fixed": snap["fixed_targets"]["protein_g"],
                     "carb_intake": snap["intake"]["carb_g"],
                     "carb_dynamic": snap["dynamic_targets"]["carb_g"],
+                    "carb_fixed": snap["fixed_targets"]["carb_g"],
                     "energy_intake": snap["intake"]["energy_kcal"],
                     "energy_dynamic": snap["dynamic_targets"]["energy_kcal"],
+                    "energy_fixed": snap["fixed_targets"]["energy_kcal"],
                     "incomplete_food_count": snap["incomplete_food_count"],
                     "false_green": snap["false_green"],
                 }
