@@ -44,13 +44,15 @@ def trimp(minutes, hr_avg, hr_rest, hr_max, sex="male"):
     return round(float(minutes) * ratio * a * math.exp(b * ratio), 1)
 
 
+# The web form records duration and perceived effort. Heart-rate load is opt-in.
+DEFAULT_METRIC = "session_rpe"
 LOAD_EXPR = {
     "trimp": ExerciseLog.trimp,
     "session_rpe": ExerciseLog.rpe * ExerciseLog.duration_min,
 }
 
 
-def _window_sum(session, user_id, on_date, days, metric="trimp"):
+def _window_sum(session, user_id, on_date, days, metric=DEFAULT_METRIC):
     """Sum a closed interval with exactly days calendar dates."""
     end = date.fromisoformat(on_date)
     if metric not in LOAD_EXPR:
@@ -64,12 +66,12 @@ def _window_sum(session, user_id, on_date, days, metric="trimp"):
     return float(session.scalar(stmt) or 0)
 
 
-def acute_load(session, user_id, on_date, days=7, metric="trimp"):
+def acute_load(session, user_id, on_date, days=7, metric=DEFAULT_METRIC):
     """Load accumulated over the last seven days, today included."""
     return round(_window_sum(session, user_id, on_date, days, metric=metric), 1)
 
 
-def chronic_load(session, user_id, on_date, days=28, metric="trimp"):
+def chronic_load(session, user_id, on_date, days=28, metric=DEFAULT_METRIC):
     """The same window over twenty-eight days, expressed per week."""
     total = _window_sum(session, user_id, on_date, days, metric=metric)
     return round(total / (days / 7), 1)

@@ -16,8 +16,8 @@ def empty_log(session):
 def test_original_trimp_example(empty_log):
     for day, load in [(25, 100), (24, 80), (23, 60), (22, 40), (21, 30), (20, 20), (19, 10), (18, 500)]:
         empty_log.add(ExerciseLog(user_id=1, performed_at=f"2026-11-{day}T18:00:00", trimp=load))
-    acute = acute_load(empty_log, 1, "2026-11-25")
-    chronic = chronic_load(empty_log, 1, "2026-11-25")
+    acute = acute_load(empty_log, 1, "2026-11-25", metric="trimp")
+    chronic = chronic_load(empty_log, 1, "2026-11-25", metric="trimp")
     assert acute == 340
     assert chronic == 210  # (340 + 500) / 4 weeks
     assert load_ratio(acute, chronic) == 1.62
@@ -34,6 +34,18 @@ def test_session_rpe_uses_weekly_baseline(empty_log):
     assert load_ratio(acute, chronic) == 3.18
 
 
+def test_default_load_uses_recorded_rpe_even_when_trimp_differs(empty_log):
+    day = "2026-11-25"
+    empty_log.add_all([
+        ExerciseLog(user_id=1, performed_at=f"{day}T08:00:00", rpe=7, duration_min=60),
+        ExerciseLog(user_id=1, performed_at=f"{day}T16:00:00", rpe=3, duration_min=20, trimp=12),
+    ])
+    assert acute_load(empty_log, 1, day) == 480
+    assert chronic_load(empty_log, 1, day) == 120
+    assert acute_load(empty_log, 1, day, metric="trimp") == 12
+    assert chronic_load(empty_log, 1, day, metric="trimp") == 3
+
+
 def test_calendar_boundaries_and_multiple_sessions(empty_log):
     # Powers of two make it possible to identify any incorrectly included row.
     events = [
@@ -47,8 +59,8 @@ def test_calendar_boundaries_and_multiple_sessions(empty_log):
     ]
     for timestamp, value in events:
         empty_log.add(ExerciseLog(user_id=1, performed_at=timestamp, trimp=value))
-    assert acute_load(empty_log, 1, "2026-11-25") == 56
-    assert chronic_load(empty_log, 1, "2026-11-25") == 15.5
+    assert acute_load(empty_log, 1, "2026-11-25", metric="trimp") == 56
+    assert chronic_load(empty_log, 1, "2026-11-25", metric="trimp") == 15.5
 
 
 def test_empty_load_window(empty_log):

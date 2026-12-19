@@ -1,0 +1,15 @@
+<div class="pair">
+  <div class="field"><label for="weight">Weight (kg)</label><input id="weight" name="weight_kg" type="number" step="0.1" min="0.1" max="700" required></div>
+  <div class="field"><label for="height">Height (cm)</label><input id="height" name="height_cm" type="number" step="0.1" min="0.1" max="300" required></div>
+</div>
+<div class="pair">
+  <div class="field"><label for="age">Age (years)</label><input id="age" name="age" type="number" min="1" max="120" required></div>
+  <div class="field"><label for="sex">Sex for BMR</label><select id="sex" name="sex" required><option value="">Select</option><option value="female">Female</option><option value="male">Male</option></select></div>
+</div>
+<div class="field"><label for="activity">Usual activity level</label>
+  <select id="activity" name="activity_factor" required>
+    <option value="">Select activity level</option><option value="1.2">Sedentary</option>
+    <option value="1.375">Lightly active</option><option value="1.55">Moderately active</option>
+    <option value="1.725">Very active</option><option value="1.9">Extremely active</option>
+  </select>
+</div>

@@ -158,3 +158,25 @@ def test_session_migration_round_trip_keeps_accounts_and_logs(legacy_db):
     command.downgrade(config(), "0001")
     with closing(sqlite3.connect(legacy_db)) as db:
         assert list(db.iterdump()) == original
+
+
+def test_profile_history_upgrade_and_downgrade_preserve_current_profile(legacy_db):
+    settings = config()
+    command.upgrade(settings, "0002")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        db.execute("INSERT INTO login_sessions VALUES ('fixture-digest', 1, 123)")
+        db.commit()
+        original = list(db.iterdump())
+    command.upgrade(settings, "0003")
+    command.check(settings)
+    with closing(sqlite3.connect(legacy_db)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        assert db.execute("SELECT * FROM profile_history").fetchall() == []
+        db.execute("INSERT INTO profile_history VALUES (1, '2026-12-01', 76, 178, 22, 'male', 1.55)")
+        db.commit()
+        db.execute("DELETE FROM profiles WHERE user_id = 1")
+        assert db.execute("SELECT COUNT(*) FROM profile_history").fetchone() == (0,)
+        db.rollback()
+    command.downgrade(settings, "0002")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert list(db.iterdump()) == original

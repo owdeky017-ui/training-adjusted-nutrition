@@ -49,6 +49,20 @@ class Profile(Base):
     updated_at: Mapped[str] = mapped_column(server_default=text("(datetime('now'))"))
 
 
+class ProfileHistory(Base):
+    """Inputs replaced on valid_until, the first day of the next profile."""
+
+    __tablename__ = "profile_history"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("profiles.user_id", ondelete="CASCADE"), primary_key=True)
+    valid_until: Mapped[str] = mapped_column(primary_key=True)
+    weight_kg: Mapped[float]
+    height_cm: Mapped[float]
+    age: Mapped[int]
+    sex: Mapped[str]
+    activity_factor: Mapped[float]
+
+
 class Food(Base):
     __tablename__ = "foods"
     __table_args__ = (

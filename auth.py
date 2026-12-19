@@ -6,17 +6,17 @@ import time
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 from threading import Lock
-from typing import Annotated, Literal
+from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from database import SessionLocal
-from domain.nutrition import bmr, targets
+from domain.profiles import ProfileValues
 from models import LoginSession, Profile, User
 
 router = APIRouter(prefix="/api/auth", tags=["Account"])
@@ -47,25 +47,6 @@ class Registration(Credentials):
         if not value.get_secret_value().strip():
             raise ValueError("Choose a passphrase containing more than spaces.")
         return value
-
-
-class InitialProfile(BaseModel):
-    """Minimum inputs needed by the existing target calculator."""
-    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
-    weight_kg: float = Field(gt=0, le=700)
-    height_cm: float = Field(gt=0, le=300)
-    age: int = Field(ge=1, le=120)
-    sex: Literal["male", "female"]
-    activity_factor: float = Field(ge=1, le=3)
-
-    @model_validator(mode="after")
-    def check_targets(self):
-        # Even the lowest band must produce positive denominators for deviation().
-        resting = bmr(self.weight_kg, self.height_cm, self.age, self.sex)
-        lowest = targets(self.weight_kg, resting, self.activity_factor, 0)
-        if min(lowest.values()) <= 0:
-            raise ValueError("These inputs cannot produce positive nutrition targets.")
-        return self
 
 
 @dataclass(frozen=True)
@@ -192,8 +173,8 @@ def logout(request: Request, response: Response):
 
 
 @router.post("/setup", status_code=201)
-def setup(payload: InitialProfile, account: CurrentAccount) -> Account:
-    """Create the initial profile once. Editing existing profiles is a later feature."""
+def setup(payload: ProfileValues, account: CurrentAccount) -> Account:
+    """Create the first profile once. Subsequent edits use PUT /api/profile."""
     with SessionLocal.begin() as db:
         db.add(Profile(user_id=account.id, **payload.model_dump()))
         try:

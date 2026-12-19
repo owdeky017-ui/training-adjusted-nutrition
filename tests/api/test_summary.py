@@ -10,6 +10,26 @@ def test_dashboard_renders_selected_date(client):
     assert 'value="2026-12-20"' in response.text
 
 
+def test_compact_iso_date_round_trips_through_both_logs(client, summary):
+    day = "2026-12-20"
+    compact = "20261220"
+    client.post("/api/food", json={"on_date": compact, "raw_text": "100g oats"}).raise_for_status()
+    result = client.post("/api/exercise", json={"on_date": compact, "duration_min": 60, "rpe": 7})
+    result.raise_for_status()
+    data = summary(day)
+    assert len(data["food_logs"]) == len(data["exercise_logs"]) == 1
+    assert data["food_logs"][0]["logged_at"] == f"{day}T12:00:00"
+    workout = data["exercise_logs"][0]
+    assert isinstance(workout.pop("id"), int)
+    assert workout == {
+        "performed_at": f"{day}T18:00:00",
+        "duration_min": 60, "rpe": 7, "session_rpe": 420,
+    }
+    assert data["today"]["load"]["acute"] == 420
+    assert result.json()["on_date"] == day
+    assert f'value="{day}"' in client.get("/", params={"on_date": compact}).text
+
+
 def test_empty_day(summary):
     day = summary()["today"]
     assert day["load"]["phase"] == "baseline"

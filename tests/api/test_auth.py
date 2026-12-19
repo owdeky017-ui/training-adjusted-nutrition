@@ -102,6 +102,10 @@ def test_session_rotation_revocation_and_expiry(browser, session):
 
 def test_request_origin_and_tab_identity(client):
     assert client.post("/api/auth/logout", headers={"Origin": "https://other.example"}).status_code == 403
+    # A different port can be same-site while still being a different origin.
+    other_port = {"Origin": "https://testserver:5173", "Sec-Fetch-Site": "same-site"}
+    assert client.post("/api/auth/logout", headers=other_port).status_code == 403
+    assert client.post("/api/auth/logout", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     assert client.get("/api/summary", headers={"X-Account-ID": "999"}).status_code == 401
     del client.headers["X-Requested-With"]
     assert client.post("/api/auth/logout").status_code == 403
