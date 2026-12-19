@@ -8,7 +8,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from sqlalchemy import delete, func, select
 
@@ -72,6 +72,7 @@ def default_date():
 class FoodInput(BaseModel):
     """Payload for logging one free-text food entry."""
 
+    model_config = ConfigDict(str_strip_whitespace=True)
     raw_text: str = Field(..., min_length=1, max_length=120)
     on_date: str = Field(default_factory=default_date)
 
@@ -85,11 +86,11 @@ class ExerciseInput(BaseModel):
 
 
 def _parse_date(value):
-    """Validate an ISO YYYY-MM-DD date string."""
+    """Parse an ISO date, including YYYY-MM-DD and YYYYMMDD, into a date object."""
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Date must use YYYY-MM-DD") from exc
+        raise HTTPException(status_code=400, detail="Enter a valid ISO date such as YYYY-MM-DD or YYYYMMDD.") from exc
 
 
 def _load_phase(ratio):
@@ -280,7 +281,7 @@ def add_food(payload: FoodInput, account: CurrentAccount):
     """Resolve and store a free-text food entry."""
     day = _parse_date(payload.on_date).isoformat()
     with SessionLocal.begin() as session:
-        return log_food(session, account.id, payload.raw_text.strip(), f"{day}T12:00:00")
+        return log_food(session, account.id, payload.raw_text, f"{day}T12:00:00")
 
 
 @app.post("/api/exercise")

@@ -173,7 +173,7 @@
           <input id="foodInput" type="text" placeholder="e.g. 200g chicken breast, 2 slices bread, or bubble tea" required />
           <button class="btn btn-primary" type="submit">Add Food</button>
         </form>
-        <div class="feedback" id="foodFeedback"></div>
+        <div class="feedback" id="foodFeedback" role="status"></div>
       </div>
       <div class="card">
         <h2>Log Training Session (session-RPE)</h2>
@@ -439,14 +439,20 @@
     async function submitFood(event) {
       event.preventDefault();
       const input = document.getElementById("foodInput");
+      const fb = document.getElementById("foodFeedback");
+      const text = input.value.trim();
+      if (!text) {
+        fb.textContent = "Enter a food name, for example 100g oats.";
+        input.focus();
+        return;
+      }
       const day = document.getElementById("datePicker").value;
       const res = await apiFetch("/api/food", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ raw_text: input.value, on_date: day }),
+        body: JSON.stringify({ raw_text: text, on_date: day }),
       });
       const r = await res.json();
-      const fb = document.getElementById("foodFeedback");
       if (r.method === "unresolved") {
         fb.textContent = `Unresolved: "${r.raw_text}" not found in database (confidence 0%, stored without faking zero).`;
       } else {

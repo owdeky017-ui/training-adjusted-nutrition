@@ -25,6 +25,24 @@ def test_food_add_delete_and_date_isolation(client, summary):
     assert client.delete(f"/api/food/{log_id}").status_code == 404
 
 
+@pytest.mark.parametrize("blank", ["   ", "\t\r\n", "\u3000\u00a0"], ids=["spaces", "tabs", "unicode"])
+def test_whitespace_only_food_is_rejected_without_writing(client, summary, blank):
+    before = summary(DAY)
+    response = client.post("/api/food", json={"raw_text": blank, "on_date": DAY})
+    assert response.status_code == 422
+    assert summary(DAY) == before
+
+
+def test_food_length_is_checked_after_trimming(client, summary):
+    text = "unknown  item".ljust(120, "x")
+    response = client.post("/api/food", json={"raw_text": f"  {text}\t", "on_date": DAY})
+    assert response.status_code == 200
+    assert response.json()["method"] == "unresolved"
+    assert response.json()["raw_text"] == text
+    entry, = summary(DAY)["food_logs"]
+    assert entry["raw_text"] == text
+
+
 def test_unknown_food_stays_visible_without_changing_totals(client, summary):
     before = summary(DAY)
     response = client.post("/api/food", json={"raw_text": "unknownxyz", "on_date": DAY})
