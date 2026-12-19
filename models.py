@@ -19,6 +19,20 @@ class User(Base):
     created_at: Mapped[str] = mapped_column(server_default=text("(datetime('now'))"))
 
 
+class LoginSession(Base):
+    """Only a digest of the random browser token is persisted."""
+
+    __tablename__ = "login_sessions"
+    __table_args__ = (
+        Index("idx_sessions_user", "user_id"),
+        Index("idx_sessions_expiry", "expires_at"),
+    )
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    expires_at: Mapped[int]
+
+
 class Profile(Base):
     __tablename__ = "profiles"
 

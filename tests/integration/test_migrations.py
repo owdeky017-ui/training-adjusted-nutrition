@@ -141,3 +141,20 @@ def test_foreign_keys_restored_after_failed_migration(legacy_db):
         with pytest.raises(CommandError, match="Cannot downgrade"):
             command.downgrade(settings, "base")
         assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
+
+
+def test_session_migration_round_trip_keeps_accounts_and_logs(legacy_db):
+    command.upgrade(config(), "0001")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        original = list(db.iterdump())
+    command.upgrade(config(), "0002")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("INSERT INTO login_sessions VALUES ('fixture-digest', 1, 123)")
+        db.commit()
+        db.execute("DELETE FROM users WHERE id=1")
+        assert db.execute("SELECT COUNT(*) FROM login_sessions").fetchone() == (0,)
+        db.rollback()
+    command.downgrade(config(), "0001")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert list(db.iterdump()) == original

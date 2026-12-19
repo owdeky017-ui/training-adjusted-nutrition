@@ -38,9 +38,10 @@ def test_missing_profile(client, session):
     assert response.json()["detail"] == "Profile not found"
 
 
-def test_demo_phases_and_protein_warning(summary, monkeypatch):
+def test_demo_phases_and_protein_warning(summary, monkeypatch, sign_in_owner):
     seed_demo.main()
     monkeypatch.setenv("FYP_DB_ENV", "demo")
+    sign_in_owner()
     normal = summary("2026-11-14")["today"]
     heavy = summary("2026-11-21")["today"]
     light = summary("2026-11-28")["today"]
@@ -53,7 +54,7 @@ def test_demo_phases_and_protein_warning(summary, monkeypatch):
 
 
 def test_other_users_logs_excluded_and_cannot_be_deleted(client, summary, session):
-    """Check user-ID filtering while the prototype still uses a fixed account."""
+    """Only the authenticated account owns its records."""
     before = summary()
     other = User(email="second@example.org", password_hash="fixture")
     session.add(other)

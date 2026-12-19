@@ -7,32 +7,38 @@ Nutrition targets that move with training load.
 - `domain/` — core calculation modules (`resolver.py`, `load.py`, `nutrition.py`, `deviation.py`)
 - `data/` — frozen pre-Alembic snapshot (`schema.sql`) and minimal test seed (`seed.sql`)
 - `scripts/` — database init (`init_db.py`), 6-week demo seed (`seed_demo.py`), and USDA API importer (`import_foods.py`)
-- `templates/` — single-page web prototype (`index.html`)
+- `templates/` — sign-in, registration, initial profile and dashboard pages
 - `tests/` — pytest unit, integration and API tests
 - `migrations/` — Alembic revisions, configuration and SQLite compatibility helpers
 - `database.py` — SQLite connections and safe database creation
+- `auth.py` — registration, sign-in, session lookup, sign-out and initial profile setup
 - `main.py` — FastAPI server and REST JSON endpoints
 
 ## SQLAlchemy in this project
 
-`models.py` maps the seven tables in `data/schema.sql`. The app opens existing
+`models.py` maps the seven original tables in `data/schema.sql` and the
+`login_sessions` table introduced in revision `0002`. The app opens existing
 files only. Importing the models never creates tables or migrates data.
 Setup applies Alembic revisions to a private file before seeding it. The date expressions,
 database defaults and food import conflict handling require review for PostgreSQL.
 
-For example, to read one user's food log in a Python shell from the project root:
+FastAPI resolves `account: CurrentAccount` before calling a protected route.
+The dependency looks up the session and returns the signed-in account or raises
+HTTP 401. For example, a food log query inside a protected route can use the
+account ID directly.
 
 ```python
 from sqlalchemy import select
+from auth import CurrentAccount
 from database import SessionLocal
 from models import FoodLog
 
-with SessionLocal() as session:
-    query = select(FoodLog).where(FoodLog.user_id == 1).order_by(FoodLog.id)
-    entries = session.scalars(query).all()
+def food_log_ids(account: CurrentAccount):
+    with SessionLocal() as session:
+        query = select(FoodLog.id).where(FoodLog.user_id == account.id).order_by(FoodLog.id)
+        return session.scalars(query).all()
 ```
 
-The example uses the prototype's fixed account. The application still needs authentication.
 The engine uses the existing file checks and foreign-key settings. NullPool closes the
 connection when a session releases it, keeping demo and temporary files separate.
 
@@ -110,20 +116,63 @@ Setup commands always target their named file and refuse to replace existing dat
 | development (default) | data/fyp.db | `python -m scripts.init_db` |
 | demo | data/demo.db | `python -m scripts.seed_demo` |
 
-For an existing development database, run `python -m uvicorn main:app --reload`
-with FYP_DB_ENV unset. To run the six-week demo in PowerShell, use the following
-commands after setup. The USDA import is optional and requires network access.
+For an existing development database, back up the file, then run these commands
+from the project root in PowerShell. Use `demo` in the first line for the separate
+six-week sample. Stop the server before switching files.
 
 ```powershell
-$env:FYP_DB_ENV = "demo"
-python -m scripts.import_foods
-python -m uvicorn main:app --reload
+$env:FYP_DB_ENV = "development"
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-After stopping the server, use `Remove-Item Env:FYP_DB_ENV` to return to development.
-Both databases are local single-user prototypes. Keep independent backups.
+### Choose how to start
 
-Open `http://127.0.0.1:8000` in a browser.
+- **New account.** Open [Create account](http://127.0.0.1:8000/register). Choose an
+  email and a 15–128 character passphrase. Registration signs you in. Enter weight,
+  height, age, sex and usual activity level once to initialise nutrition targets.
+  Your food and exercise logs start empty. Development opens on today's date.
+- **Original prototype records.** To retain those logs under your preferred email,
+  activate the original account before registering that email. Run this command
+  in a local terminal with the desired `FYP_DB_ENV` selected, then open
+  [Sign in](http://127.0.0.1:8000/login).
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.activate_owner
+```
+
+The command prompts for an unused email and a password twice. It can only update
+the unclaimed seed account once. It preserves the account ID and all records.
+Development and demo have independent accounts. To explore the six-week history,
+activate the original account in demo and use the dashboard date links.
+The demo opens on 28 November 2026.
+
+### How sign-in works
+
+1. `POST /api/auth/register` normalises the email and stores a salted Argon2id
+   hash. `POST /api/auth/login` verifies the password and creates a fresh session.
+2. The browser sends the random session token in an HttpOnly, SameSite=Lax cookie.
+   The server stores its SHA-256 digest, account ID and expiry. Sessions last 12 hours.
+   `GET /api/auth/me` returns the signed-in account and profile status.
+3. `POST /api/auth/setup` creates the initial profile once. Each summary, insert
+   and delete uses the authenticated ID. Accounts share the food catalogue.
+   `POST /api/auth/logout` revokes the current session and clears its cookie.
+
+The same-origin UI sends `X-Requested-With: XMLHttpRequest` on writes. Include this
+header when testing the API with an HTTP client and preserve the session cookie.
+The UI also sends `X-Account-ID` to detect stale tabs after an account switch.
+Only the session determines ownership.
+
+This is a local prototype. Secure cookies require HTTPS except on loopback HTTP.
+Registration and login share a per-process limit of 15 attempts per IP per minute.
+Email verification, password recovery and distributed throttling are outside this
+version. Protect the SQLite files and backups separately from web access.
+
+### Optional food import
+
+Run `python -m scripts.import_foods` in the activated environment with the intended
+`FYP_DB_ENV` selected. It requires network access.
 
 `scripts/import_foods.py` uses the USDA FoodData Central public `DEMO_KEY` by default. Set the `USDA_API_KEY` environment variable to use a personal key.
 
@@ -163,7 +212,7 @@ fails if the workload changes. Use `pytest.raises(ValueError)` for expected exce
 Pytest supplies fixtures by argument name. The shared `tests/conftest.py` redirects
 both database paths to a fresh temporary directory for each test. The `seeded_db`
 fixture creates the minimal dataset. Request `session` for direct ORM work or
-`client` in API tests for in-process HTTP. Commit fixture edits before testing
+the signed-in `client` or anonymous `browser` in API tests. Commit fixture edits before testing
 them through another connection. The `summary` fixture in `tests/api/conftest.py`
 fetches the selected day's dashboard. USDA responses are simulated locally.
 No server, database reset or network connection is needed to run the suite.

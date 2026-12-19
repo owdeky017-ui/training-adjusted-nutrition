@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Training-Load-Driven Nutrient Requirements</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -68,10 +68,11 @@
       gap: 14px; margin-bottom: 16px;
     }
     .grid-2 {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
       gap: 14px; margin-bottom: 16px;
     }
     .card {
+      min-width: 0; overflow-x: auto;
       background: var(--card); border: 1px solid var(--border);
       border-radius: 12px; padding: 16px;
     }
@@ -105,16 +106,22 @@
 </head>
 <body>
   <div class="wrap">
+    <div class="controls" style="justify-content:flex-end;margin-bottom:12px">
+      <span class="meta" style="overflow-wrap:anywhere">{{ account.email }}</span>
+      <button class="btn" type="button" onclick="signOut()">Sign out</button>
+    </div>
     <header>
       <div>
         <h1>Training-Load-Driven Nutrient Requirements</h1>
         <p class="subtitle">Nutrition targets that move with training load</p>
+        {% if demo %}
         <div class="demo-links">
           Demo jump:
           <a onclick="jumpDate('2026-11-14')">Normal (Nov 14)</a>
           <a onclick="jumpDate('2026-11-21')">Heavy / False Green (Nov 21)</a>
           <a onclick="jumpDate('2026-11-28')">Deload (Nov 28)</a>
         </div>
+        {% endif %}
       </div>
       <div class="controls">
         <button class="btn" onclick="stepDate(-1)">&larr; Prev</button>
@@ -226,7 +233,11 @@
     </div>
   </div>
 
+  {% include 'session.html' %}
   <script>
+    window.addEventListener("unhandledrejection", event => {
+      document.getElementById("statusBar").textContent = event.reason.message || "Request failed.";
+    });
     let chart = null;
     let lastData = null;
     let activeMetric = "protein";
@@ -279,6 +290,10 @@
     }
 
     function renderChart(series) {
+      if (typeof Chart === "undefined") {
+        document.querySelector(".chart-box").textContent = "Chart unavailable. Check your connection.";
+        return;
+      }
       const labels = series.map(d => d.date.slice(5));
       const cfg = {
         protein: {
@@ -351,7 +366,7 @@
 
     async function loadSummary() {
       const day = document.getElementById("datePicker").value;
-      const res = await fetch(`/api/summary?on_date=${encodeURIComponent(day)}`);
+      const res = await apiFetch(`/api/summary?on_date=${encodeURIComponent(day)}`);
       const data = await res.json();
       lastData = data;
 
@@ -422,7 +437,7 @@
       event.preventDefault();
       const input = document.getElementById("foodInput");
       const day = document.getElementById("datePicker").value;
-      const res = await fetch("/api/food", {
+      const res = await apiFetch("/api/food", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ raw_text: input.value, on_date: day }),
@@ -443,7 +458,7 @@
       const mins = parseFloat(document.getElementById("durationInput").value);
       const rpe = parseFloat(document.getElementById("rpeInput").value);
       const day = document.getElementById("datePicker").value;
-      const res = await fetch("/api/exercise", {
+      const res = await apiFetch("/api/exercise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ duration_min: mins, rpe: rpe, on_date: day }),
@@ -456,17 +471,17 @@
       loadSummary();
     }
 
-        async function deleteFood(id) {
-      await fetch(`/api/food/${id}`, { method: "DELETE" });
+    async function deleteFood(id) {
+      await apiFetch(`/api/food/${id}`, { method: "DELETE" });
       loadSummary();
     }
 
     async function deleteExercise(id) {
-      await fetch(`/api/exercise/${id}`, { method: "DELETE" });
+      await apiFetch(`/api/exercise/${id}`, { method: "DELETE" });
       loadSummary();
     }
 
-    loadSummary();
+    document.addEventListener("DOMContentLoaded", loadSummary);
   </script>
 </body>
 </html>

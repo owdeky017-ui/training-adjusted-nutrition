@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% set signup = mode == 'register' %}
+  {% set setup = mode == 'setup' %}
+  {% set heading = 'Set your baseline' if setup else ('Create your account' if signup else 'Welcome back') %}
+  <title>{{ heading }} · Training &amp; Nutrition</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { font-family: "Segoe UI", system-ui, sans-serif; color: #14213a; background: #f3f6fb; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 38px 24px }
+    main { background: white; width: min(100%, 990px); display: grid; grid-template-columns: 44% 1fr;
+      border-radius: 24px; box-shadow: 0 16px 54px #253c660e, 0 2px 6px #243a5a08; overflow: hidden }
+    aside { position: relative; display: flex; flex-direction: column; min-height: 615px; padding: 46px 40px;
+      background: linear-gradient(155deg,#102347 18%,#103477 70%,#144aa4); color: white; overflow: hidden }
+    aside > * { position: relative; z-index: 1 }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 650; letter-spacing: .01em }
+    .brand svg { width: 35px; height: 35px; flex: none }
+    .pitch { margin-top: 67px; font-size: clamp(32px,3.8vw,46px); line-height: 1.1; font-weight: 650; letter-spacing: -.045em }
+    .pitch span { color: #9ed5ff }
+    aside p { max-width: 290px; color: #d3e2fb; font-size: 16px; line-height: 1.65; margin: 22px 0 135px }
+    .chart { position: absolute; bottom: -1px; left: 0; width: 100%; z-index: 0 }
+    section { padding: 52px clamp(36px,6vw,74px); align-self: center; min-width: 0 }
+    h1 { margin: 0; font-size: 32px; line-height: 1.15; letter-spacing: -.035em; font-weight: 680 }
+    section p { color: #576982; font-size: 15px; line-height: 1.55; margin: 12px 0 28px }
+    label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px }
+    .field { margin-bottom: 19px; min-width: 0 }
+    input, select, button { font: inherit }
+    input, select { font-size: 15px; padding: 12px 13px; width: 100%; border: 1px solid #cbd6e5; border-radius: 9px;
+      color: inherit; background: white; min-height: 47px }
+    input::placeholder { color: #79879e }
+    :focus-visible { outline: 3px solid #94baff; outline-offset: 2px }
+    button, a { cursor: pointer; color: #1d57c6; font-weight: 600; text-decoration: none }
+    button { border: 0; background: transparent; padding: 0 }
+    .primary { width: 100%; background: #235edb; border-radius: 10px; padding: 14px; color: white; font-size: 15px; margin-top: 5px }
+    .primary:hover { background: #164ab8 }
+    button:disabled { opacity: .6; cursor: progress }
+    .foot { margin: 24px 0 0; text-align: center; font-size: 14px; overflow-wrap: anywhere }
+    .foot a:hover, .foot button:hover { text-decoration: underline }
+    .pass { position: relative }
+    .pass input { padding-right: 68px }
+    .pass button { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; padding: 6px }
+    small { display: block; color: #586b87; margin-top: 7px; line-height: 1.5 }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 15px }
+    #error:not(:empty) { font-size: 14px; color: #a22d22; padding: 12px; margin-bottom: 15px; background: #fff3f1; border-radius: 8px }
+    @media (max-width: 760px) {
+      body { padding: 14px }
+      main { grid-template-columns: 1fr; max-width: 490px; border-radius: 18px }
+      aside { padding: 20px 24px; min-height: auto }
+      .pitch, aside p, .chart { display: none }
+      section { padding: 32px 24px }
+      h1 { font-size: 28px }
+      input, select { font-size: 16px }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <aside>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#326af0"/><path d="M5 19h6l4-9 5 16 4-10h7" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Training &amp; Nutrition
+      </div>
+      <div class="pitch">Training days.<br>Rest days.<br><span>Different targets.</span></div>
+      <p>Log your sessions and meals to see how your daily nutrition targets change with your training.</p>
+      <svg class="chart" viewBox="0 0 430 206" aria-hidden="true">
+        <defs>
+          <linearGradient id="area" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#4ea6ff" stop-opacity=".55"/><stop offset="1" stop-color="#3173f4" stop-opacity=".12"/></linearGradient>
+          <pattern id="grid" width="48" height="40" patternUnits="userSpaceOnUse"><path d="M0 40V0h48" fill="none" stroke="#fff" stroke-opacity=".15"/></pattern>
+        </defs>
+        <rect width="430" height="206" fill="url(#grid)"/>
+        <path d="M-4 155L55 120 103 138 153 89 208 108 263 49 313 71 367 32 435 58V210H-4Z" fill="url(#area)"/>
+        <path d="M-4 155L55 120 103 138 153 89 208 108 263 49 313 71 367 32 435 58" stroke="#98dbff" fill="none" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M-4 97L55 86 103 102 153 123 208 120 263 104 313 116 367 78 435 84" stroke="#fff" stroke-opacity=".48" stroke-dasharray="5 6" fill="none" stroke-width="2"/>
+        <circle cx="263" cy="49" r="13" fill="#b9e8ff" opacity=".23"/><circle cx="263" cy="49" r="6" fill="#fff"/>
+      </svg>
+    </aside>
+    <section>
+      <h1>{{ heading }}</h1>
+      <p>{% if setup %}Your first targets use these measurements and your usual activity level.{% elif signup %}Start with your own training and food log.{% else %}Sign in to view your daily targets and training history.{% endif %}</p>
+      <form method="post" id="accountForm">
+        {% if setup %}
+        <div class="pair">
+          <div class="field"><label for="weight">Weight (kg)</label><input id="weight" name="weight_kg" type="number" step="0.1" min="0.1" max="700" required></div>
+          <div class="field"><label for="height">Height (cm)</label><input id="height" name="height_cm" type="number" step="0.1" min="0.1" max="300" required></div>
+        </div>
+        <div class="pair">
+          <div class="field"><label for="age">Age (years)</label><input id="age" name="age" type="number" min="1" max="120" required></div>
+          <div class="field"><label for="sex">Sex for BMR</label><select id="sex" name="sex" required><option value="">Select</option><option value="female">Female</option><option value="male">Male</option></select></div>
+        </div>
+        <div class="field"><label for="activity">Usual activity level</label>
+          <select id="activity" name="activity_factor" required>
+            <option value="">Select activity level</option><option value="1.2">Sedentary</option>
+            <option value="1.375">Lightly active</option><option value="1.55">Moderately active</option>
+            <option value="1.725">Very active</option><option value="1.9">Extremely active</option>
+          </select>
+        </div>
+        {% else %}
+        <div class="field"><label for="email">Email address</label><input id="email" name="email" type="email" required autocomplete="username" placeholder="you@example.com"></div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="pass"><input id="password" name="password" type="password" required maxlength="128" {% if signup %}minlength="15"{% endif %} autocomplete="{{ 'new-password' if signup else 'current-password' }}"><button type="button" id="toggle" aria-controls="password">Show</button></div>
+          {% if signup %}<small>Use 15–128 characters. A few unrelated words work well.</small>{% endif %}
+        </div>
+        {% if signup %}<div class="field"><label for="confirm">Confirm password</label><input id="confirm" type="password" required maxlength="128" autocomplete="new-password"></div>{% endif %}
+        {% endif %}
+        <div id="error" role="alert"></div>
+        <button type="submit" class="primary">{{ 'Open dashboard' if setup else ('Create account' if signup else 'Sign in') }}</button>
+      </form>
+      <p class="foot">
+        {% if setup %}{{ account.email }} · <button type="button" onclick="signOut()">Sign out</button>
+        {% elif signup %}Already registered? <a href="/login">Sign in</a>
+        {% else %}New here? <a href="/register">Create account</a>{% endif %}
+      </p>
+    </section>
+  </main>
+  {% include 'session.html' %}
+  <script>
+    const form = document.getElementById("accountForm");
+    const toggle = document.getElementById("toggle");
+    toggle?.addEventListener("click", () => {
+      const field = form.elements.password;
+      field.type = field.type === "password" ? "text" : "password";
+      toggle.textContent = field.type === "password" ? "Show" : "Hide";
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const error = document.getElementById("error");
+      const button = form.querySelector(".primary");
+      const data = Object.fromEntries(new FormData(form));
+      const confirmation = document.getElementById("confirm");
+      if (confirmation && data.password !== confirmation.value) {
+        error.textContent = "The passwords do not match.";
+        return;
+      }
+      error.textContent = "";
+      button.disabled = true;
+      try {
+        await apiFetch("/api/auth/{{ mode }}", {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
+        });
+        accountChanged("/");
+      } catch (err) {
+        error.textContent = err.message;
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
