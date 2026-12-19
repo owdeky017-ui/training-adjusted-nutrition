@@ -144,6 +144,11 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
             (USER_ID, on_date),
         ).fetchall()
 
+        today["incomplete_food_count"] = sum(
+            any(row[key] is None for key in ("kcal", "protein_g", "carb_g"))
+            for row in food_rows
+        )
+
         ex_rows = conn.execute(
             "SELECT id, performed_at, duration_min, rpe "
             "FROM exercise_log "

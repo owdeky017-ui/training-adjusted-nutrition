@@ -11,7 +11,18 @@ Nutrition targets that move with training load.
 - `tests/` — unit tests for each domain module
 - `main.py` — FastAPI server and REST JSON endpoints
 
+## Remaining nutrients
+
+The dashboard shows the amount left to reach each load-adjusted target on the selected day.
+In GET /api/summary, today.deviation.protein_g.remaining is in grams. The same field
+is available for carb_g and energy_kcal in their respective units. Remaining is
+max(0, target − intake), even within the ±10% status band. Positive differences
+still show excess intake. Check today.incomplete_food_count before using these
+figures for planning. Missing nutrient values make the totals provisional.
+
 ## Run the Web Prototype
+
+For an existing database, run only the uvicorn command below. Seeding replaces the database.
 
 ```bash
 pip install -r requirements.txt
@@ -27,7 +38,7 @@ Open `http://127.0.0.1:8000` in a browser.
 ## Run Unit Tests
 
 ```bash
-python -m scripts.init_db
+python -m unittest -v tests.test_remaining
 python -m tests.test_resolver
 python -m tests.test_load
 python -m tests.test_load_window
@@ -35,4 +46,4 @@ python -m tests.test_nutrition
 python -m tests.test_deviation
 ```
 
-Re-run `python -m scripts.seed_demo` and `python -m scripts.import_foods` afterwards to restore the 28-day demo dataset.
+Tests use isolated databases. No database reset or re-import is needed.

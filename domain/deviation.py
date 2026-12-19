@@ -26,6 +26,8 @@ def _compare(intake, target_val, tolerance):
         "intake": round(actual, 1),
         "target": round(goal, 1),
         "diff": round(diff, 1),
+        # Distance to the exact goal is independent of the status tolerance.
+        "remaining": round(max(0.0, -diff), 1),
         "pct": round(ratio * 100.0, 1),
         "status": status,
     }
