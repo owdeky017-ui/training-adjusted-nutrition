@@ -49,14 +49,15 @@ SessionLocal = session_factory(connect)
 @contextmanager
 def staged_database(mode):
     """Build privately, then publish only if the destination is still free."""
+    from migrations import upgrade_staged_file
+
     target = DATABASES[mode]
     if target.exists():
         raise FileExistsError(f"Database already exists: {target}. No changes made.")
     with TemporaryDirectory(dir=target.parent) as tmp:
         staged = Path(tmp) / "new.db"
         staged.touch(exist_ok=False)
-        with closing(_open(staged)) as conn:
-            conn.executescript((DATA / "schema.sql").read_text(encoding="utf-8"))
+        upgrade_staged_file(lambda: _open(staged))
         yield staged
         # Exclusive publication also protects a file created during seeding.
         if os.name == "nt":

@@ -10,11 +10,12 @@ from models import Base, ExerciseLog, FoodLog, User
 
 
 def test_table_names(session):
-    assert set(inspect(session.connection()).get_table_names()) == set(Base.metadata.tables)
+    expected = set(Base.metadata.tables) | {"alembic_version"}
+    assert set(inspect(session.connection()).get_table_names()) == expected
 
 
 @pytest.mark.parametrize("name", sorted(Base.metadata.tables))
-def test_mappings_match_original_schema(session, name):
+def test_mappings_match_migrated_schema(session, name):
     schema = inspect(session.connection())
     table = Base.metadata.tables[name]
     columns = schema.get_columns(name)

@@ -5,10 +5,11 @@ Nutrition targets that move with training load.
 ## Structure
 
 - `domain/` — core calculation modules (`resolver.py`, `load.py`, `nutrition.py`, `deviation.py`)
-- `data/` — SQLite schema (`schema.sql`) and minimal test seed (`seed.sql`)
+- `data/` — frozen pre-Alembic snapshot (`schema.sql`) and minimal test seed (`seed.sql`)
 - `scripts/` — database init (`init_db.py`), 6-week demo seed (`seed_demo.py`), and USDA API importer (`import_foods.py`)
 - `templates/` — single-page web prototype (`index.html`)
 - `tests/` — pytest unit, integration and API tests
+- `migrations/` — Alembic revisions, configuration and SQLite compatibility helpers
 - `database.py` — SQLite connections and safe database creation
 - `main.py` — FastAPI server and REST JSON endpoints
 
@@ -16,7 +17,7 @@ Nutrition targets that move with training load.
 
 `models.py` maps the seven tables in `data/schema.sql`. The app opens existing
 files only. Importing the models never creates tables or migrates data.
-The SQL scripts still initialise fresh SQLite files. The date expressions,
+Setup applies Alembic revisions to a private file before seeding it. The date expressions,
 database defaults and food import conflict handling require review for PostgreSQL.
 
 For example, to read one user's food log in a Python shell from the project root:
@@ -48,6 +49,55 @@ is available for carb_g and energy_kcal in their respective units. Remaining is
 max(0, target − intake), even within the ±10% status band. Positive differences
 still show excess intake. Check today.incomplete_food_count before using these
 figures for planning. Missing nutrient values make the totals provisional.
+
+## Schema migrations with Alembic
+
+A SQLAlchemy model describes the structure the application expects. A migration records
+how to move a database from one version to the next. Git tracks these scripts in
+`migrations/versions/`. Each SQLite file records its own revision in `alembic_version`.
+
+Run these PowerShell commands from the project root after installing the dependencies
+in `.venv`. The first line selects the development file explicitly.
+
+```powershell
+$env:FYP_DB_ENV = "development"
+.\.venv\Scripts\python.exe -m alembic current
+.\.venv\Scripts\python.exe -m alembic history
+.\.venv\Scripts\python.exe -m alembic check
+```
+
+- `current` reads the selected file. `history` lists the revisions in the repository.
+  `head` means the latest revision in the chain.
+- `check` looks for database changes Alembic would propose from the current models.
+  Review data transformations, constraints and any generated operations separately.
+- To inspect the demo file, set `$env:FYP_DB_ENV = "demo"` and repeat the commands.
+  The selection persists in this PowerShell session. Switch back when finished.
+
+### Existing files and first setup
+
+Back up existing files before migration. Run `python -m alembic upgrade head` in the
+activated project environment for each existing file. Revision `0001` accepts the
+original seven-table layout after checking its DDL against the frozen `data/schema.sql`
+snapshot. It leaves the original tables in place. If the schema differs, inspect the
+difference before proceeding. Using `stamp` would skip the checks and the migration.
+
+For a missing file use one of the setup scripts below. They apply the migrations
+and insert the sample records before publishing the new database. Starting the web
+app never runs a migration. Downgrading below `0001` is blocked to protect existing data.
+
+### Example workflow for a future model change
+
+1. Start with a current development file and a verified backup. Edit the model in `models.py`.
+2. Run `python -m alembic revision --autogenerate -m "describe the change"` once.
+3. Review both `upgrade()` and `downgrade()` in the new revision. For example, a rename
+   may appear as two operations that would discard data. Plan how existing rows will
+   get values for new required columns.
+4. Test the revision on a disposable copy. Check row counts, foreign keys and data
+   values after upgrade and any reversible downgrade. The round-trip test in
+   `tests/integration/test_migrations.py` adds and removes a temporary user column.
+5. Apply the reviewed revision with `python -m alembic upgrade head` to each target
+   separately. Run `python -m alembic current --check-heads`, `python -m alembic check`
+   and the test suite. Commit the model and revision together.
 
 ## Run the Web Prototype
 
