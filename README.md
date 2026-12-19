@@ -12,6 +12,34 @@ Nutrition targets that move with training load.
 - `database.py` — SQLite connections and safe database creation
 - `main.py` — FastAPI server and REST JSON endpoints
 
+## SQLAlchemy in this project
+
+`models.py` maps the seven tables in `data/schema.sql`. The app opens existing
+files only. Importing the models never creates tables or migrates data.
+The SQL scripts still initialise fresh SQLite files. The date expressions,
+database defaults and food import conflict handling require review for PostgreSQL.
+
+For example, to read one user's food log in a Python shell from the project root:
+
+```python
+from sqlalchemy import select
+from database import SessionLocal
+from models import FoodLog
+
+with SessionLocal() as session:
+    query = select(FoodLog).where(FoodLog.user_id == 1).order_by(FoodLog.id)
+    entries = session.scalars(query).all()
+```
+
+The example uses the prototype's fixed account. The application still needs authentication.
+The engine uses the existing file checks and foreign-key settings. NullPool closes the
+connection when a session releases it, keeping demo and temporary files separate.
+
+For writes, the route uses `with SessionLocal.begin() as session`. A helper such as
+`log_food` adds a record to that session. A flush sends pending SQL to the database
+and can supply a generated ID. The enclosing transaction commits on success and
+rolls back on error. See `tests/test_orm.py` for a failed second write.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.
@@ -52,7 +80,7 @@ Open `http://127.0.0.1:8000` in a browser.
 ## Run Unit Tests
 
 ```bash
-python -m unittest -v tests.test_remaining tests.test_database
+python -m unittest -v tests.test_remaining tests.test_database tests.test_orm
 python -m tests.test_resolver
 python -m tests.test_load
 python -m tests.test_load_window

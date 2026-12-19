@@ -1,5 +1,9 @@
 import re
 
+from sqlalchemy import select
+
+from models import Food, FoodAlias, FoodLog
+
 
 PORTION_WORDS = {
     "slice": 38, "slices": 38,
@@ -72,24 +76,20 @@ def strip_portion(text):
     return count * PORTION_WORDS[unit], m.group("rest")
 
 
-def _lookup(conn, key):
-    row = conn.execute(
-        "SELECT id, name, serving_g, kcal_100g, protein_100g, carb_100g, fat_100g "
-        "FROM foods WHERE name_norm = ?", (key,)).fetchone()
-    if row is not None:
-        return row, "exact"
+def _lookup(session, key):
+    food = session.scalar(select(Food).where(Food.name_norm == key).limit(1))
+    if food is not None:
+        return food, "exact"
 
-    row = conn.execute(
-        "SELECT f.id, f.name, f.serving_g, f.kcal_100g, f.protein_100g, f.carb_100g, f.fat_100g "
-        "FROM foods f JOIN food_aliases a ON a.food_id = f.id "
-        "WHERE a.alias_norm = ?", (key,)).fetchone()
-    if row is not None:
-        return row, "alias"
-
+    food = session.scalar(
+        select(Food).join(FoodAlias).where(FoodAlias.alias_norm == key).limit(1)
+    )
+    if food is not None:
+        return food, "alias"
     return None, "unresolved"
 
 
-def resolve(conn, raw_text):
+def resolve(session, raw_text):
     qty, rest = parse_quantity(raw_text)
 
     portion_g = None
@@ -97,7 +97,7 @@ def resolve(conn, raw_text):
         portion_g, rest = strip_portion(rest)
 
     key = norm(rest)
-    row, method = _lookup(conn, key)
+    row, method = _lookup(session, key)
 
     if row is None:
         return {
@@ -115,7 +115,7 @@ def resolve(conn, raw_text):
             "portion_source": None,
         }
 
-    food_id, name, serving_g, kcal, protein, carb, fat = row
+    serving_g = row.serving_g
 
     if qty is not None:
         grams, source = qty, "explicit"
@@ -129,31 +129,32 @@ def resolve(conn, raw_text):
     confidence = CONFIDENCE.get((method, source), 0.5)
     factor = grams / 100.0
 
+    def scaled(value):
+        return None if value is None else round(value * factor, 1)
+
     return {
         "raw_text": raw_text,
         "matched_key": key,
-        "food_id": food_id,
-        "name": name,
+        "food_id": row.id,
+        "name": row.name,
         "quantity_g": round(grams, 1),
-        "kcal": round(kcal * factor, 1),
-        "protein_g": round(protein * factor, 1),
-        "carb_g": round(carb * factor, 1),
-        "fat_g": round(fat * factor, 1),
+        "kcal": scaled(row.kcal_100g),
+        "protein_g": scaled(row.protein_100g),
+        "carb_g": scaled(row.carb_100g),
+        "fat_g": scaled(row.fat_100g),
         "confidence": confidence,
         "method": method,
         "portion_source": source,
     }
 
 
-def log_food(conn, user_id, raw_text, logged_at):
-    r = resolve(conn, raw_text)
-    conn.execute(
-        "INSERT INTO food_log "
-        "(user_id, logged_at, raw_text, food_id, quantity_g, kcal, protein_g, "
-        "carb_g, fat_g, confidence, method) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (user_id, logged_at, raw_text, r["food_id"], r["quantity_g"], r["kcal"],
-         r["protein_g"], r["carb_g"], r["fat_g"], r["confidence"], r["method"]),
-    )
-    conn.commit()
-    return r
+def log_food(session, user_id, raw_text, logged_at):
+    """Stage an entry. The caller owns the transaction."""
+    result = resolve(session, raw_text)
+    session.add(FoodLog(
+        user_id=user_id, logged_at=logged_at, raw_text=raw_text,
+        food_id=result["food_id"], quantity_g=result["quantity_g"],
+        kcal=result["kcal"], protein_g=result["protein_g"], carb_g=result["carb_g"],
+        fat_g=result["fat_g"], confidence=result["confidence"], method=result["method"],
+    ))
+    return result

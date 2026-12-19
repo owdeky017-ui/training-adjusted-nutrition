@@ -2,6 +2,10 @@
 
 from datetime import date
 
+from sqlalchemy import func, select
+
+from models import FoodLog
+
 TOLERANCE = 0.10
 
 
@@ -46,17 +50,15 @@ def deviation(intake_kcal, protein_g, carb_g, target, tolerance=TOLERANCE):
     }
 
 
-def daily_intake(conn, user_id, on_date):
-    """Sum resolved energy, protein and carbohydrate intake for one day."""
-    date.fromisoformat(on_date)
-    row = conn.execute(
-        "SELECT COALESCE(SUM(kcal), 0), COALESCE(SUM(protein_g), 0), "
-        "COALESCE(SUM(carb_g), 0) FROM food_log "
-        "WHERE user_id = ? AND date(logged_at) = date(?)",
-        (user_id, on_date),
-    ).fetchone()
+def daily_intake(session, user_id, on_date):
+    """Sum recorded values for one user and day."""
+    day = date.fromisoformat(on_date)
+    stmt = select(
+        func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g)
+    ).where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == day.isoformat())
+    row = session.execute(stmt).one()
     return {
-        "energy_kcal": round(float(row[0]), 1),
-        "protein_g": round(float(row[1]), 1),
-        "carb_g": round(float(row[2]), 1),
+        "energy_kcal": round(float(row[0] or 0), 1),
+        "protein_g": round(float(row[1] or 0), 1),
+        "carb_g": round(float(row[2] or 0), 1),
     }

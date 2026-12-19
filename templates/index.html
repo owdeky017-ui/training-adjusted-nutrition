@@ -345,6 +345,10 @@
       });
     }
 
+    function nutrientValue(value, unit = "") {
+      return value == null ? "-" : String(value) + unit;
+    }
+
     async function loadSummary() {
       const day = document.getElementById("datePicker").value;
       const res = await fetch(`/api/summary?on_date=${encodeURIComponent(day)}`);
@@ -393,7 +397,7 @@
               <td>${esc(r.raw_text)}</td>
               <td>${r.name ? esc(r.name) : '<span class="badge b-red">unresolved</span>'}</td>
               <td>${r.quantity_g ?? "-"}</td>
-              <td>${r.kcal != null ? `${r.kcal} / ${r.protein_g}g / ${r.carb_g}g` : "-"}</td>
+              <td>${r.name ? [nutrientValue(r.kcal), nutrientValue(r.protein_g, "g"), nutrientValue(r.carb_g, "g")].join(" / ") : "-"}</td>
               <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : "-"}</td>
               <td><button class="btn-del" onclick="deleteFood(${r.id})" title="Delete">&times;</button></td>
             </tr>`).join("")
@@ -428,7 +432,7 @@
       if (r.method === "unresolved") {
         fb.textContent = `Unresolved: "${r.raw_text}" not found in database (confidence 0%, stored without faking zero).`;
       } else {
-        fb.textContent = `Resolved "${r.raw_text}" -> ${r.name} (${r.quantity_g}g, ${r.kcal} kcal, ${r.protein_g}g P, ${r.method}, ${Math.round(r.confidence * 100)}%).`;
+        fb.textContent = `Resolved "${r.raw_text}" -> ${r.name} (${r.quantity_g}g, ${nutrientValue(r.kcal, " kcal")}, ${nutrientValue(r.protein_g, "g P")}, ${r.method}, ${Math.round(r.confidence * 100)}%).`;
       }
       input.value = "";
       loadSummary();

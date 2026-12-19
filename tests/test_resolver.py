@@ -1,7 +1,7 @@
 from domain.resolver import resolve
-from tests.fixtures import seed_database
+from tests.fixtures import TestSession
 
-conn = seed_database()
+session = TestSession()
 
 cases = [
     "200g chicken breast grilled",
@@ -13,7 +13,7 @@ cases = [
 ]
 
 for text in cases:
-    r = resolve(conn, text)
+    r = resolve(session, text)
     print("input      :", text)
     print("  normalised :", r["matched_key"])
     print("  method     :", r["method"])
@@ -23,4 +23,4 @@ for text in cases:
     print("  confidence :", r["confidence"])
     print()
 
-conn.close()
+session.close()

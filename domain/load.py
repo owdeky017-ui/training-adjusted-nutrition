@@ -6,7 +6,11 @@ so it applies only where heart rate was recorded.
 """
 
 import math
-from datetime import date
+from datetime import date, timedelta
+
+from sqlalchemy import func, select
+
+from models import ExerciseLog
 
 TRIMP_COEF = {
     "male": (0.64, 1.92),
@@ -38,36 +42,36 @@ def trimp(minutes, hr_avg, hr_rest, hr_max, sex="male"):
 
     a, b = TRIMP_COEF.get(sex, TRIMP_COEF["male"])
     return round(float(minutes) * ratio * a * math.exp(b * ratio), 1)
+
+
 LOAD_EXPR = {
-    "trimp": "trimp",
-    "session_rpe": "rpe * duration_min",
+    "trimp": ExerciseLog.trimp,
+    "session_rpe": ExerciseLog.rpe * ExerciseLog.duration_min,
 }
 
 
-def _window_sum(conn, user_id, on_date, days, metric="trimp"):
-    """Total load over a closed window ending on on_date."""
-    date.fromisoformat(on_date)
+def _window_sum(session, user_id, on_date, days, metric="trimp"):
+    """Sum a closed interval with exactly days calendar dates."""
+    end = date.fromisoformat(on_date)
     if metric not in LOAD_EXPR:
         raise ValueError(f"Unsupported load metric: {metric}")
 
-    expr = LOAD_EXPR[metric]
-    row = conn.execute(
-        f"SELECT COALESCE(SUM({expr}), 0) FROM exercise_log "
-        "WHERE user_id = ? AND date(performed_at) "
-        "BETWEEN date(?, ?) AND date(?)",
-        (user_id, on_date, f"-{days - 1} days", on_date),
-    ).fetchone()
-    return float(row[0])
+    start = end - timedelta(days=days - 1)
+    stmt = select(func.sum(LOAD_EXPR[metric])).where(
+        ExerciseLog.user_id == user_id,
+        func.date(ExerciseLog.performed_at).between(start.isoformat(), end.isoformat()),
+    )
+    return float(session.scalar(stmt) or 0)
 
 
-def acute_load(conn, user_id, on_date, days=7, metric="trimp"):
+def acute_load(session, user_id, on_date, days=7, metric="trimp"):
     """Load accumulated over the last seven days, today included."""
-    return round(_window_sum(conn, user_id, on_date, days, metric=metric), 1)
+    return round(_window_sum(session, user_id, on_date, days, metric=metric), 1)
 
 
-def chronic_load(conn, user_id, on_date, days=28, metric="trimp"):
+def chronic_load(session, user_id, on_date, days=28, metric="trimp"):
     """The same window over twenty-eight days, expressed per week."""
-    total = _window_sum(conn, user_id, on_date, days, metric=metric)
+    total = _window_sum(session, user_id, on_date, days, metric=metric)
     return round(total / (days / 7), 1)
 
 

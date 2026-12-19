@@ -8,7 +8,10 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from database import connect
+from sqlalchemy import delete, func, select
+
+from database import SessionLocal
+from models import ExerciseLog, Food, FoodLog, Profile
 from domain.deviation import daily_intake, deviation
 from domain.load import acute_load, chronic_load, load_ratio, session_rpe
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
@@ -56,28 +59,27 @@ def _load_phase(ratio):
     return "normal"
 
 
-def _get_profile(conn):
+def _get_profile(session):
     """Fetch the active user's physical profile."""
-    row = conn.execute(
-        "SELECT weight_kg, height_cm, age, sex, activity_factor "
-        "FROM profiles WHERE user_id = ?",
-        (USER_ID,),
-    ).fetchone()
+    stmt = select(
+        Profile.weight_kg, Profile.height_cm, Profile.age, Profile.sex, Profile.activity_factor
+    ).where(Profile.user_id == USER_ID)
+    row = session.execute(stmt).mappings().one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Profile not found")
     return dict(row)
 
 
-def _day_snapshot(conn, profile, resting, day_str):
+def _day_snapshot(session, profile, resting, day_str):
     """Compute load, dynamic targets, fixed targets and deviations for one day."""
-    acute = acute_load(conn, USER_ID, day_str, metric="session_rpe")
-    chronic = chronic_load(conn, USER_ID, day_str, metric="session_rpe")
+    acute = acute_load(session, USER_ID, day_str, metric="session_rpe")
+    chronic = chronic_load(session, USER_ID, day_str, metric="session_rpe")
     ratio = load_ratio(acute, chronic)
 
     fixed_t = targets(profile["weight_kg"], resting, profile["activity_factor"], None)
     dyn_t = targets(profile["weight_kg"], resting, profile["activity_factor"], ratio)
 
-    intake = daily_intake(conn, USER_ID, day_str)
+    intake = daily_intake(session, USER_ID, day_str)
     fixed_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], fixed_t)
     dyn_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], dyn_t)
 
@@ -120,33 +122,32 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
     end_day = _parse_date(on_date)
     span = max(7, min(days, 60))
 
-    conn = connect()
-    try:
-        profile = _get_profile(conn)
+    with SessionLocal() as session:
+        profile = _get_profile(session)
         resting = bmr(profile["weight_kg"], profile["height_cm"], profile["age"], profile["sex"])
-        today = _day_snapshot(conn, profile, resting, on_date)
+        today = _day_snapshot(session, profile, resting, on_date)
 
-        food_rows = conn.execute(
-            "SELECT fl.id, fl.logged_at, fl.raw_text, f.name, fl.quantity_g, "
-            "fl.kcal, fl.protein_g, fl.carb_g, fl.confidence, fl.method "
-            "FROM food_log fl LEFT JOIN foods f ON f.id = fl.food_id "
-            "WHERE fl.user_id = ? AND date(fl.logged_at) = date(?) "
-            "ORDER BY fl.logged_at DESC, fl.id DESC",
-            (USER_ID, on_date),
-        ).fetchall()
+        food_query = (
+            select(FoodLog.id, FoodLog.logged_at, FoodLog.raw_text, Food.name,
+                   FoodLog.quantity_g, FoodLog.kcal, FoodLog.protein_g, FoodLog.carb_g,
+                   FoodLog.confidence, FoodLog.method)
+            .outerjoin(Food)
+            .where(FoodLog.user_id == USER_ID, func.date(FoodLog.logged_at) == end_day.isoformat())
+            .order_by(FoodLog.logged_at.desc(), FoodLog.id.desc())
+        )
+        food_rows = session.execute(food_query).mappings().all()
 
         today["incomplete_food_count"] = sum(
             any(row[key] is None for key in ("kcal", "protein_g", "carb_g"))
             for row in food_rows
         )
 
-        ex_rows = conn.execute(
-            "SELECT id, performed_at, duration_min, rpe "
-            "FROM exercise_log "
-            "WHERE user_id = ? AND date(performed_at) = date(?) "
-            "ORDER BY performed_at DESC, id DESC",
-            (USER_ID, on_date),
-        ).fetchall()
+        exercise_query = (
+            select(ExerciseLog.id, ExerciseLog.performed_at, ExerciseLog.duration_min, ExerciseLog.rpe)
+            .where(ExerciseLog.user_id == USER_ID, func.date(ExerciseLog.performed_at) == end_day.isoformat())
+            .order_by(ExerciseLog.performed_at.desc(), ExerciseLog.id.desc())
+        )
+        ex_rows = session.execute(exercise_query).mappings()
 
         exercise_logs = [
             {
@@ -163,7 +164,7 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
         series = []
         for offset in range(span):
             d_str = (start_day + timedelta(days=offset)).isoformat()
-            snap = _day_snapshot(conn, profile, resting, d_str)
+            snap = today if d_str == on_date else _day_snapshot(session, profile, resting, d_str)
             series.append(
                 {
                     "date": d_str,
@@ -179,8 +180,8 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
                     "false_green": snap["false_green"],
                 }
             )
-        
-        food_count = conn.execute("SELECT COUNT(*) FROM foods").fetchone()[0]
+
+        food_count = session.scalar(select(func.count()).select_from(Food))
 
         return {
             "profile": profile,
@@ -190,73 +191,53 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
             "series": series,
             "food_count": food_count,
         }
-    finally:
-        conn.close()
 
 
 @app.post("/api/food")
 def add_food(payload: FoodInput):
     """Resolve and store a free-text food entry."""
     _parse_date(payload.on_date)
-    conn = connect()
-    try:
-        result = log_food(conn, USER_ID, payload.raw_text.strip(), f"{payload.on_date}T12:00:00")
+    with SessionLocal.begin() as session:
+        result = log_food(session, USER_ID, payload.raw_text.strip(), f"{payload.on_date}T12:00:00")
         return result
-    finally:
-        conn.close()
 
 
 @app.post("/api/exercise")
 def add_exercise(payload: ExerciseInput):
     """Store a session-RPE training session."""
     _parse_date(payload.on_date)
-    conn = connect()
-    try:
-        conn.execute(
-            "INSERT INTO exercise_log (user_id, performed_at, duration_min, rpe) "
-            "VALUES (?, ?, ?, ?)",
-            (USER_ID, f"{payload.on_date}T18:00:00", payload.duration_min, payload.rpe),
-        )
-        conn.commit()
+    with SessionLocal.begin() as session:
+        session.add(ExerciseLog(
+            user_id=USER_ID, performed_at=f"{payload.on_date}T18:00:00",
+            duration_min=payload.duration_min, rpe=payload.rpe,
+        ))
         return {
             "on_date": payload.on_date,
             "duration_min": payload.duration_min,
             "rpe": payload.rpe,
             "session_rpe": session_rpe(payload.rpe, payload.duration_min),
         }
-    finally:
-        conn.close()
 
 
 @app.delete("/api/food/{log_id}")
 def delete_food(log_id: int):
     """Remove one food log entry owned by the active user."""
-    conn = connect()
-    try:
-        cur = conn.execute(
-            "DELETE FROM food_log WHERE id = ? AND user_id = ?",
-            (log_id, USER_ID),
+    with SessionLocal.begin() as session:
+        cur = session.execute(
+            delete(FoodLog).where(FoodLog.id == log_id, FoodLog.user_id == USER_ID)
         )
-        conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Food log not found")
         return {"deleted": log_id}
-    finally:
-        conn.close()
 
 
 @app.delete("/api/exercise/{log_id}")
 def delete_exercise(log_id: int):
     """Remove one training log entry owned by the active user."""
-    conn = connect()
-    try:
-        cur = conn.execute(
-            "DELETE FROM exercise_log WHERE id = ? AND user_id = ?",
-            (log_id, USER_ID),
+    with SessionLocal.begin() as session:
+        cur = session.execute(
+            delete(ExerciseLog).where(ExerciseLog.id == log_id, ExerciseLog.user_id == USER_ID)
         )
-        conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Exercise log not found")
         return {"deleted": log_id}
-    finally:
-        conn.close()

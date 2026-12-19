@@ -6,6 +6,10 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
+
 DATA = Path(__file__).resolve().parent / "data"
 DATABASES = {"development": DATA / "fyp.db", "demo": DATA / "demo.db"}
 
@@ -33,8 +37,17 @@ def connect():
     return _open(path)
 
 
+def session_factory(opener):
+    # Reuse the guarded SQLite opener. Each session releases its file on close.
+    engine = create_engine("sqlite+pysqlite://", creator=opener, poolclass=NullPool)
+    return sessionmaker(bind=engine)
+
+
+SessionLocal = session_factory(connect)
+
+
 @contextmanager
-def create_database(mode):
+def staged_database(mode):
     """Build privately, then publish only if the destination is still free."""
     target = DATABASES[mode]
     if target.exists():
@@ -44,10 +57,26 @@ def create_database(mode):
         staged.touch(exist_ok=False)
         with closing(_open(staged)) as conn:
             conn.executescript((DATA / "schema.sql").read_text(encoding="utf-8"))
-            yield conn
-            conn.commit()
+        yield staged
         # Exclusive publication also protects a file created during seeding.
         if os.name == "nt":
             staged.rename(target)
         else:
             os.link(staged, target)
+
+
+@contextmanager
+def create_database(mode):
+    """Raw connection for loading the original SQL seed script."""
+    with staged_database(mode) as path:
+        with closing(_open(path)) as conn:
+            yield conn
+            conn.commit()
+
+
+@contextmanager
+def create_demo_session():
+    with staged_database("demo") as path:
+        factory = session_factory(lambda: _open(path))
+        with factory.begin() as session:
+            yield session
