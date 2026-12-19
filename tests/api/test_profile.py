@@ -130,9 +130,10 @@ def test_profile_isolation_and_request_protection(client, today):
         assert read(other)["current"]["weight_kg"] == 60
 
 
-def test_complete_missing_legacy_values(client, session, summary):
+@pytest.mark.parametrize("old_height", [None, 0])
+def test_complete_missing_legacy_values(client, session, summary, old_height):
     original = session.get(Profile, 1)
-    original.height_cm = None
+    original.height_cm = old_height
     original.hr_rest = 57
     session.commit()
     assert client.get("/api/summary").status_code == 409

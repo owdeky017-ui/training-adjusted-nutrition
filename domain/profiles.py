@@ -36,6 +36,15 @@ class ProfileEdit(ProfileValues):
     version: str = Field(min_length=1, max_length=64)
 
 
+def is_valid_profile(values):
+    """Legacy rows can contain missing inputs or values outside today's ranges."""
+    try:
+        ProfileValues.model_validate(values)
+    except ValidationError:
+        return False
+    return True
+
+
 def _values(row):
     # Other profile settings, such as heart rate, are outside this editor.
     return {name: getattr(row, name) for name in ProfileValues.model_fields}
@@ -112,14 +121,8 @@ def update_profile(db, user_id, edit, today):
     )
     if result.rowcount != 1:
         raise ProfileConflict
-    if not previous.dates or previous.dates[-1] != today:
-        try:
-            ProfileValues.model_validate(previous.current)
-        except ValidationError:
-            # A legacy row with missing inputs has never had calculable targets.
-            # Its first complete edit becomes the baseline.
-            pass
-        else:
-            db.add(ProfileHistory(user_id=user_id, valid_until=today, **previous.current))
+    first_edit_today = not previous.dates or previous.dates[-1] != today
+    if first_edit_today and is_valid_profile(previous.current):
+        db.add(ProfileHistory(user_id=user_id, valid_until=today, **previous.current))
     db.flush()
     return load_timeline(db, user_id)

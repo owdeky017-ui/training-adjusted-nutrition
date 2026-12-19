@@ -126,7 +126,7 @@ def resolve(session, raw_text):
     else:
         grams, source = 100.0, "serving"
 
-    confidence = CONFIDENCE.get((method, source), 0.5)
+    confidence = CONFIDENCE[(method, source)]
     factor = grams / 100.0
 
     def scaled(value):

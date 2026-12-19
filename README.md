@@ -49,6 +49,24 @@ For writes, the route uses `with SessionLocal.begin() as session`. A helper such
 and can supply a generated ID. The enclosing transaction commits on success and
 rolls back on error. See `tests/integration/test_orm.py` for a failed second write.
 
+## Training load in this prototype
+
+The dashboard records duration and perceived effort (RPE) for a whole session.
+The load functions default to `session_rpe` because those are the inputs the
+web form captures. A 60-minute session at RPE 7 contributes 420 units. The
+seven-day sum is the acute load. The 28-day sum divided by four gives the
+weekly chronic load.
+
+The TRIMP calculator and its tests are available in the domain layer. Use
+`metric="trimp"` to sum stored TRIMP values explicitly. The web form does
+not capture heart rate or populate that column. A zero TRIMP sum alone cannot
+distinguish missing heart-rate data from a rest day.
+
+The setup scripts populate an exercise catalogue. The minimal SQL seed also
+includes a squat example with an exercise ID, sets, reps, weight, volume and
+TRIMP. Exercise selection, set-by-set tracking and live heart-rate input
+remain outside the web workflow.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.

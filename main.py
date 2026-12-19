@@ -8,7 +8,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
 from sqlalchemy import delete, func, select
 
@@ -18,7 +18,7 @@ from models import ExerciseLog, Food, FoodLog
 from domain.deviation import daily_intake, deviation
 from domain.load import acute_load, chronic_load, load_ratio, session_rpe
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
-from domain.profiles import ProfileConflict, ProfileEdit, ProfileValues, load_timeline, update_profile
+from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
 from domain.resolver import log_food
 
 BASE = Path(__file__).resolve().parent
@@ -164,8 +164,7 @@ def index(request: Request, on_date: str | None = None):
         return RedirectResponse("/login", status_code=303)
     if not account.profile_ready:
         return TEMPLATES.TemplateResponse(request, "account.html", {"mode": "setup", "account": account})
-    day = default_date() if on_date is None else on_date
-    _parse_date(day)
+    day = default_date() if on_date is None else _parse_date(on_date).isoformat()
     return TEMPLATES.TemplateResponse(
         request, "index.html",
         {"default_date": day, "account": account, "demo": database_path().name == "demo.db"},
@@ -214,10 +213,8 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
     start_day = end_day - timedelta(days=span - 1)
     with SessionLocal() as session:
         timeline = _require_profile(load_timeline(session, user_id, start_day.isoformat()))
-        try:
-            ProfileValues.model_validate(timeline.current)
-        except ValidationError as exc:
-            raise HTTPException(409, "Complete your profile before calculating targets.") from exc
+        if not is_valid_profile(timeline.current):
+            raise HTTPException(409, "Complete your profile before calculating targets.")
         profile = timeline.on(on_date)
         today = _day_snapshot(session, user_id, profile, on_date)
 
@@ -236,18 +233,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
             .where(ExerciseLog.user_id == user_id, func.date(ExerciseLog.performed_at) == end_day.isoformat())
             .order_by(ExerciseLog.performed_at.desc(), ExerciseLog.id.desc())
         )
-        ex_rows = session.execute(exercise_query).mappings()
-
-        exercise_logs = [
-            {
-                "id": r["id"],
-                "performed_at": r["performed_at"],
-                "duration_min": r["duration_min"],
-                "rpe": r["rpe"],
-                "session_rpe": session_rpe(r["rpe"], r["duration_min"]),
-            }
-            for r in ex_rows
-        ]
+        exercise_rows = session.execute(exercise_query).mappings().all()
 
         series = []
         for offset in range(span):
@@ -280,7 +266,10 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
             "profile": profile,
             "today": today,
             "food_logs": [dict(r) for r in food_rows],
-            "exercise_logs": exercise_logs,
+            "exercise_logs": [
+                dict(r, session_rpe=session_rpe(r["rpe"], r["duration_min"]))
+                for r in exercise_rows
+            ],
             "series": series,
             "food_count": food_count,
         }
@@ -289,23 +278,22 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
 @app.post("/api/food")
 def add_food(payload: FoodInput, account: CurrentAccount):
     """Resolve and store a free-text food entry."""
-    _parse_date(payload.on_date)
+    day = _parse_date(payload.on_date).isoformat()
     with SessionLocal.begin() as session:
-        result = log_food(session, account.id, payload.raw_text.strip(), f"{payload.on_date}T12:00:00")
-        return result
+        return log_food(session, account.id, payload.raw_text.strip(), f"{day}T12:00:00")
 
 
 @app.post("/api/exercise")
 def add_exercise(payload: ExerciseInput, account: CurrentAccount):
     """Store a session-RPE training session."""
-    _parse_date(payload.on_date)
+    day = _parse_date(payload.on_date).isoformat()
     with SessionLocal.begin() as session:
         session.add(ExerciseLog(
-            user_id=account.id, performed_at=f"{payload.on_date}T18:00:00",
+            user_id=account.id, performed_at=f"{day}T18:00:00",
             duration_min=payload.duration_min, rpe=payload.rpe,
         ))
         return {
-            "on_date": payload.on_date,
+            "on_date": day,
             "duration_min": payload.duration_min,
             "rpe": payload.rpe,
             "session_rpe": session_rpe(payload.rpe, payload.duration_min),
