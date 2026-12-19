@@ -33,8 +33,9 @@ app.include_router(auth_router)
 
 @app.middleware("http")
 async def web_policy(request: Request, call_next):
-    # This application serves the web UI and API on the same origin. Only our
-    # same-origin scripts can set this header without a CORS preflight.
+    # Writes require X-Requested-With, which triggers preflight across origins.
+    # Check Origin when supplied and reject Sec-Fetch-Site: cross-site even
+    # when the browser omits Origin.
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
         expected = f"{request.url.scheme}://{request.url.netloc}"

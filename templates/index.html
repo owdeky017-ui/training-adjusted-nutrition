@@ -177,12 +177,12 @@
       </div>
       <div class="card">
         <h2>Log Training Session (session-RPE)</h2>
-        <form onsubmit="submitExercise(event)">
-          <input id="durationInput" type="number" step="5" min="5" max="600" placeholder="Minutes (e.g. 60)" required />
-          <input id="rpeInput" type="number" step="0.5" min="1" max="10" placeholder="RPE 1-10 (e.g. 8)" required />
+        <form onsubmit="submitExercise(event)" novalidate>
+          <input id="durationInput" type="number" step="5" min="5" max="600" placeholder="Minutes (e.g. 60)" aria-label="Duration in minutes" aria-describedby="exerciseFeedback" required />
+          <input id="rpeInput" type="number" step="0.5" min="1" max="10" placeholder="RPE 1-10 (e.g. 8)" aria-label="Rating of perceived exertion" aria-describedby="exerciseFeedback" required />
           <button class="btn btn-primary" type="submit">Add Session</button>
         </form>
-        <div class="feedback" id="exerciseFeedback"></div>
+        <div class="feedback" id="exerciseFeedback" role="status"></div>
       </div>
     </div>
 
@@ -464,19 +464,36 @@
 
     async function submitExercise(event) {
       event.preventDefault();
-      const mins = parseFloat(document.getElementById("durationInput").value);
-      const rpe = parseFloat(document.getElementById("rpeInput").value);
+      const duration = document.getElementById("durationInput");
+      const rpe = document.getElementById("rpeInput");
+      const feedback = document.getElementById("exerciseFeedback");
+      // Use the HTML constraints, but show the first problem below the form.
+      if (!duration.validity.valid) {
+        feedback.textContent = `Enter ${duration.min}–${duration.max} minutes in steps of ${duration.step}.`;
+        duration.focus();
+        return;
+      }
+      if (!rpe.validity.valid) {
+        feedback.textContent = `Enter an RPE of ${rpe.min}–${rpe.max} in steps of ${rpe.step}.`;
+        rpe.focus();
+        return;
+      }
       const day = document.getElementById("datePicker").value;
-      const res = await apiFetch("/api/exercise", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ duration_min: mins, rpe: rpe, on_date: day }),
-      });
-      const r = await res.json();
-      document.getElementById("exerciseFeedback").textContent =
-        `Logged ${r.duration_min} min at RPE ${r.rpe} (session-RPE = ${r.session_rpe}). Targets recalculated.`;
-      document.getElementById("durationInput").value = "";
-      document.getElementById("rpeInput").value = "";
+      try {
+        const res = await apiFetch("/api/exercise", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ duration_min: duration.valueAsNumber, rpe: rpe.valueAsNumber, on_date: day }),
+        });
+        const r = await res.json();
+        feedback.textContent =
+          `Logged ${r.duration_min} min at RPE ${r.rpe} (session-RPE = ${r.session_rpe}). Targets recalculated.`;
+      } catch (error) {
+        feedback.textContent = error.message;
+        return;
+      }
+      duration.value = "";
+      rpe.value = "";
       loadSummary();
     }
 

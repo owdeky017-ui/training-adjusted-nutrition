@@ -21,7 +21,7 @@ def test_workout_add_delete_recalculates_targets(client, summary):
     assert client.delete(path).status_code == 404
 
 
-@pytest.mark.parametrize("minutes, rpe", [(0, 7), (601, 7), (60, 0), (60, 11)])
+@pytest.mark.parametrize("minutes, rpe", [(None, 7), (60, None), (0, 7), (601, 7), (60, 0), (60, 11)])
 def test_invalid_workout_rejected(client, minutes, rpe):
     response = client.post("/api/exercise", json={"duration_min": minutes, "rpe": rpe})
     assert response.status_code == 422
