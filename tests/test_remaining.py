@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import database
 import main
 from domain.deviation import deviation
 from tests.fixtures import seed_database
@@ -40,7 +41,7 @@ class SummaryTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         db = Path(tmp.name) / "test.db"
         seed_database(db).close()
-        self.enterContext(patch.object(main, "DB", db))
+        self.enterContext(patch.object(database, "database_path", return_value=db))
 
     def snapshot(self):
         return main.summary(self.day, 7)["today"]

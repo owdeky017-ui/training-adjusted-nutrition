@@ -1,19 +1,14 @@
-"""Populate data/fyp.db with a 6-week basketball demo dataset.
+"""Populate data/demo.db with a 6-week basketball demo dataset.
 
 Keeps data/seed.sql untouched for unit tests while giving the web demo
 18 everyday foods and three distinct load phases (normal, heavy, deload).
 """
 
 from datetime import date, timedelta
-from pathlib import Path
-import sqlite3
 
+from database import create_database
 from domain.load import acute_load, chronic_load, load_ratio
 from domain.resolver import log_food
-
-BASE = Path(__file__).resolve().parent.parent
-DATA = BASE / "data"
-DB = DATA / "fyp.db"
 
 FOODS = [
     ("usda_sr", "173944", "Chicken, breast, grilled", "chicken breast grilled", 165, 31.0, 0.0, 3.6, 120, "1 breast"),
@@ -111,15 +106,7 @@ MEALS_DELOAD = [
 ]
 
 
-def main():
-    """Rebuild data/fyp.db and seed the 6-week basketball demo dataset."""
-    if DB.exists():
-        DB.unlink()
-
-    conn = sqlite3.connect(DB)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript((DATA / "schema.sql").read_text(encoding="utf-8"))
-
+def populate(conn):
     conn.execute(
         "INSERT INTO users (email, password_hash) VALUES (?, ?)",
         ("me@test.local", "placeholder"),
@@ -182,7 +169,15 @@ def main():
         r = load_ratio(a, c)
         print(f"{label} ({check_day}): acute={a}, chronic={c}, ratio={r}")
 
-    conn.close()
+
+def main():
+    with create_database("demo") as conn:
+        populate(conn)
+    print("Created data/demo.db. Set FYP_DB_ENV=demo to use it.")
 
 
-main()
+if __name__ == "__main__":
+    try:
+        main()
+    except FileExistsError as exc:
+        raise SystemExit(str(exc)) from exc

@@ -2,20 +2,19 @@
 
 from datetime import date, timedelta
 from pathlib import Path
-import sqlite3
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+from database import connect
 from domain.deviation import daily_intake, deviation
 from domain.load import acute_load, chronic_load, load_ratio, session_rpe
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.resolver import log_food
 
 BASE = Path(__file__).resolve().parent
-DB = BASE / "data" / "fyp.db"
 TEMPLATES = Jinja2Templates(directory=str(BASE / "templates"))
 USER_ID = 1
 DEFAULT_DATE = "2026-11-28"
@@ -36,14 +35,6 @@ class ExerciseInput(BaseModel):
     duration_min: float = Field(..., gt=0, le=600)
     rpe: float = Field(..., ge=1, le=10)
     on_date: str = DEFAULT_DATE
-
-
-def _connect():
-    """Open a SQLite connection with foreign keys enabled."""
-    conn = sqlite3.connect(DB)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.row_factory = sqlite3.Row
-    return conn
 
 
 def _parse_date(value):
@@ -129,7 +120,7 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
     end_day = _parse_date(on_date)
     span = max(7, min(days, 60))
 
-    conn = _connect()
+    conn = connect()
     try:
         profile = _get_profile(conn)
         resting = bmr(profile["weight_kg"], profile["height_cm"], profile["age"], profile["sex"])
@@ -207,7 +198,7 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
 def add_food(payload: FoodInput):
     """Resolve and store a free-text food entry."""
     _parse_date(payload.on_date)
-    conn = _connect()
+    conn = connect()
     try:
         result = log_food(conn, USER_ID, payload.raw_text.strip(), f"{payload.on_date}T12:00:00")
         return result
@@ -219,7 +210,7 @@ def add_food(payload: FoodInput):
 def add_exercise(payload: ExerciseInput):
     """Store a session-RPE training session."""
     _parse_date(payload.on_date)
-    conn = _connect()
+    conn = connect()
     try:
         conn.execute(
             "INSERT INTO exercise_log (user_id, performed_at, duration_min, rpe) "
@@ -240,7 +231,7 @@ def add_exercise(payload: ExerciseInput):
 @app.delete("/api/food/{log_id}")
 def delete_food(log_id: int):
     """Remove one food log entry owned by the active user."""
-    conn = _connect()
+    conn = connect()
     try:
         cur = conn.execute(
             "DELETE FROM food_log WHERE id = ? AND user_id = ?",
@@ -257,7 +248,7 @@ def delete_food(log_id: int):
 @app.delete("/api/exercise/{log_id}")
 def delete_exercise(log_id: int):
     """Remove one training log entry owned by the active user."""
-    conn = _connect()
+    conn = connect()
     try:
         cur = conn.execute(
             "DELETE FROM exercise_log WHERE id = ? AND user_id = ?",

@@ -2,21 +2,18 @@
 
 Fetches Foundation Foods and SR Legacy separately, extracts per-100g
 macronutrients (filtering out kJ energy entries), and inserts complete
-records into data/fyp.db without overwriting existing rows.
+records into the selected database without overwriting existing rows.
 """
 
 import json
 import os
-from pathlib import Path
-import sqlite3
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from database import connect
 from domain.resolver import norm
 
-BASE = Path(__file__).resolve().parent.parent
-DB = BASE / "data" / "fyp.db"
 API_URL = "https://api.nal.usda.gov/fdc/v1/foods/search"
 
 DATASETS = [
@@ -72,12 +69,8 @@ def fetch_page(data_type, api_key, page_size=100, page_number=1):
 
 def import_foods(page_size=100):
     """Fetch Foundation and SR Legacy foods and store complete rows in SQLite."""
-    if not DB.exists():
-        raise FileNotFoundError("data/fyp.db not found. Run python -m scripts.seed_demo first.")
-
     api_key = os.environ.get("USDA_API_KEY", "DEMO_KEY")
-    conn = sqlite3.connect(DB)
-    conn.execute("PRAGMA foreign_keys = ON")
+    conn = connect()
 
     fetched = 0
     inserted = 0
@@ -142,4 +135,5 @@ def main():
         print(f"Network error: {exc.reason}")
 
 
-main()
+if __name__ == "__main__":
+    main()
