@@ -1,19 +1,17 @@
-"""Populate data/fyp.db with a 6-week basketball demo dataset.
+"""Populate data/demo.db with a 6-week basketball demo dataset.
 
 Keeps data/seed.sql untouched for unit tests while giving the web demo
 18 everyday foods and three distinct load phases (normal, heavy, deload).
 """
 
 from datetime import date, timedelta
-from pathlib import Path
-import sqlite3
 
+from sqlalchemy import insert, select
+
+from database import create_demo_session
+from models import Exercise, ExerciseLog, Food, FoodAlias, Profile, User
 from domain.load import acute_load, chronic_load, load_ratio
 from domain.resolver import log_food
-
-BASE = Path(__file__).resolve().parent.parent
-DATA = BASE / "data"
-DB = DATA / "fyp.db"
 
 FOODS = [
     ("usda_sr", "173944", "Chicken, breast, grilled", "chicken breast grilled", 165, 31.0, 0.0, 3.6, 120, "1 breast"),
@@ -111,42 +109,22 @@ MEALS_DELOAD = [
 ]
 
 
-def main():
-    """Rebuild data/fyp.db and seed the 6-week basketball demo dataset."""
-    if DB.exists():
-        DB.unlink()
+def populate(db):
+    user = User(email="me@test.local", password_hash="placeholder")
+    db.add(user)
+    db.flush()
+    db.add(Profile(user_id=user.id, weight_kg=78.0, height_cm=178.0, age=22,
+                   sex="male", hr_rest=55.0, hr_max=192.6, activity_factor=1.55,
+                   protein_g_per_kg=1.6))
 
-    conn = sqlite3.connect(DB)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.executescript((DATA / "schema.sql").read_text(encoding="utf-8"))
+    food_keys = ("source", "source_id", "name", "name_norm", "kcal_100g",
+                 "protein_100g", "carb_100g", "fat_100g", "serving_g", "serving_label")
+    db.execute(insert(Food), [dict(zip(food_keys, row, strict=True)) for row in FOODS])
+    food_ids = dict(db.execute(select(Food.name_norm, Food.id)).all())
+    db.add_all(FoodAlias(alias_norm=alias, food_id=food_ids[target]) for alias, target in ALIASES)
 
-    conn.execute(
-        "INSERT INTO users (email, password_hash) VALUES (?, ?)",
-        ("me@test.local", "placeholder"),
-    )
-    conn.execute(
-        "INSERT INTO profiles "
-        "(user_id, weight_kg, height_cm, age, sex, hr_rest, hr_max, activity_factor, protein_g_per_kg) "
-        "VALUES (1, 78.0, 178.0, 22, 'male', 55.0, 192.6, 1.55, 1.6)"
-    )
-
-    conn.executemany(
-        "INSERT INTO foods "
-        "(source, source_id, name, name_norm, kcal_100g, protein_100g, carb_100g, fat_100g, serving_g, serving_label) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        FOODS,
-    )
-    food_ids = dict(conn.execute("SELECT name_norm, id FROM foods").fetchall())
-    conn.executemany(
-        "INSERT INTO food_aliases (alias_norm, food_id) VALUES (?, ?)",
-        [(alias, food_ids[target]) for alias, target in ALIASES],
-    )
-
-    conn.executemany(
-        "INSERT INTO exercises (source_id, name, category, level, equipment, primary_muscles, met) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        EXERCISES,
-    )
+    exercise_keys = ("source_id", "name", "category", "level", "equipment", "primary_muscles", "met")
+    db.execute(insert(Exercise), [dict(zip(exercise_keys, row, strict=True)) for row in EXERCISES])
 
     start = date(2026, 10, 18)
     schedule = NORMAL_WEEK * 4 + HEAVY_WEEK + DELOAD_WEEK
@@ -157,11 +135,8 @@ def main():
 
         if session is not None:
             rpe, mins = session
-            conn.execute(
-                "INSERT INTO exercise_log (user_id, performed_at, duration_min, rpe) "
-                "VALUES (1, ?, ?, ?)",
-                (f"{day_str}T18:00:00", mins, rpe),
-            )
+            db.add(ExerciseLog(user_id=user.id, performed_at=f"{day_str}T18:00:00",
+                               duration_min=mins, rpe=rpe))
 
         if offset >= 14:
             if offset < 28:
@@ -172,17 +147,23 @@ def main():
                 meals = MEALS_DELOAD
 
             for time_part, raw_text in meals:
-                log_food(conn, 1, raw_text, f"{day_str}T{time_part}")
-
-    conn.commit()
+                log_food(db, user.id, raw_text, f"{day_str}T{time_part}")
 
     for label, check_day in [("normal", "2026-11-14"), ("heavy ", "2026-11-21"), ("deload", "2026-11-28")]:
-        a = acute_load(conn, 1, check_day, metric="session_rpe")
-        c = chronic_load(conn, 1, check_day, metric="session_rpe")
+        a = acute_load(db, user.id, check_day, metric="session_rpe")
+        c = chronic_load(db, user.id, check_day, metric="session_rpe")
         r = load_ratio(a, c)
         print(f"{label} ({check_day}): acute={a}, chronic={c}, ratio={r}")
 
-    conn.close()
+
+def main():
+    with create_demo_session() as db:
+        populate(db)
+    print("Created data/demo.db. Set FYP_DB_ENV=demo to use it.")
 
 
-main()
+if __name__ == "__main__":
+    try:
+        main()
+    except FileExistsError as exc:
+        raise SystemExit(str(exc)) from exc

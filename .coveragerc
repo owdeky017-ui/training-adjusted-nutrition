@@ -1,0 +1,11 @@
+[run]
+source = .
+omit =
+    .venv/*
+    tests/*
+    # Synthetic filename used when Mako renders an Alembic revision.
+    *_migrations_script_py_mako
+
+[report]
+show_missing = True
+skip_empty = True

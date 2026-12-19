@@ -2,32 +2,75 @@
 
 from datetime import date, timedelta
 from pathlib import Path
-import sqlite3
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+from sqlalchemy import delete, func, select
+
+from auth import CurrentAccount, lookup_account, router as auth_router
+from database import SessionLocal, database_path
+from models import ExerciseLog, Food, FoodLog, Profile
 from domain.deviation import daily_intake, deviation
 from domain.load import acute_load, chronic_load, load_ratio, session_rpe
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.resolver import log_food
 
 BASE = Path(__file__).resolve().parent
-DB = BASE / "data" / "fyp.db"
 TEMPLATES = Jinja2Templates(directory=str(BASE / "templates"))
-USER_ID = 1
-DEFAULT_DATE = "2026-11-28"
+DEMO_DATE = "2026-11-28"
 
 app = FastAPI(title="Training-Load-Driven Nutrition Prototype")
+
+
+app.include_router(auth_router)
+
+
+@app.middleware("http")
+async def web_policy(request: Request, call_next):
+    # This application serves the web UI and API on the same origin. Only our
+    # same-origin scripts can set this header without a CORS preflight.
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        expected = f"{request.url.scheme}://{request.url.netloc}"
+        if (request.headers.get("X-Requested-With") != "XMLHttpRequest"
+                or (origin is not None and origin != expected)
+                or request.headers.get("sec-fetch-site") == "cross-site"):
+            return JSONResponse({"detail": "Same-origin request required."}, status_code=403)
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # FastAPI validation details can include the original request body.
+    if request.url.path.startswith("/api/auth/"):
+        detail = "Check your email and password."
+        if request.url.path.endswith("/register"):
+            detail = "Enter a valid email and a passphrase of 15 to 128 characters."
+        elif request.url.path.endswith("/setup"):
+            detail = "Check your profile values and try again."
+        return JSONResponse({"detail": detail}, status_code=422)
+    return await request_validation_exception_handler(request, exc)
+
+
+def default_date():
+    return DEMO_DATE if database_path().name == "demo.db" else date.today().isoformat()
 
 
 class FoodInput(BaseModel):
     """Payload for logging one free-text food entry."""
 
     raw_text: str = Field(..., min_length=1, max_length=120)
-    on_date: str = DEFAULT_DATE
+    on_date: str = Field(default_factory=default_date)
 
 
 class ExerciseInput(BaseModel):
@@ -35,15 +78,7 @@ class ExerciseInput(BaseModel):
 
     duration_min: float = Field(..., gt=0, le=600)
     rpe: float = Field(..., ge=1, le=10)
-    on_date: str = DEFAULT_DATE
-
-
-def _connect():
-    """Open a SQLite connection with foreign keys enabled."""
-    conn = sqlite3.connect(DB)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.row_factory = sqlite3.Row
-    return conn
+    on_date: str = Field(default_factory=default_date)
 
 
 def _parse_date(value):
@@ -65,33 +100,33 @@ def _load_phase(ratio):
     return "normal"
 
 
-def _get_profile(conn):
+def _get_profile(session, user_id):
     """Fetch the active user's physical profile."""
-    row = conn.execute(
-        "SELECT weight_kg, height_cm, age, sex, activity_factor "
-        "FROM profiles WHERE user_id = ?",
-        (USER_ID,),
-    ).fetchone()
+    stmt = select(
+        Profile.weight_kg, Profile.height_cm, Profile.age, Profile.sex, Profile.activity_factor
+    ).where(Profile.user_id == user_id)
+    row = session.execute(stmt).mappings().one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Profile not found")
     return dict(row)
 
 
-def _day_snapshot(conn, profile, resting, day_str):
+def _day_snapshot(session, user_id, profile, resting, day_str):
     """Compute load, dynamic targets, fixed targets and deviations for one day."""
-    acute = acute_load(conn, USER_ID, day_str, metric="session_rpe")
-    chronic = chronic_load(conn, USER_ID, day_str, metric="session_rpe")
+    acute = acute_load(session, user_id, day_str, metric="session_rpe")
+    chronic = chronic_load(session, user_id, day_str, metric="session_rpe")
     ratio = load_ratio(acute, chronic)
 
     fixed_t = targets(profile["weight_kg"], resting, profile["activity_factor"], None)
     dyn_t = targets(profile["weight_kg"], resting, profile["activity_factor"], ratio)
 
-    intake = daily_intake(conn, USER_ID, day_str)
+    intake, missing = daily_intake(session, user_id, day_str)
     fixed_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], fixed_t)
     dyn_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], dyn_t)
 
     false_green = (
-        fixed_dev["protein_g"]["status"] != "under"
+        missing == 0
+        and fixed_dev["protein_g"]["status"] != "under"
         and dyn_dev["protein_g"]["status"] == "under"
     )
 
@@ -106,51 +141,68 @@ def _day_snapshot(conn, profile, resting, day_str):
         "fixed_targets": fixed_t,
         "dynamic_targets": dyn_t,
         "intake": intake,
+        "incomplete_food_count": missing,
         "deviation": dyn_dev,
         "fixed_deviation": fixed_dev,
         "false_green": false_green,
     }
 
 
-@app.get("/", response_class=HTMLResponse)
-def index(request: Request, on_date: str = DEFAULT_DATE):
-    """Serve the single-page web prototype."""
-    _parse_date(on_date)
+@app.get("/login", response_class=HTMLResponse)
+@app.get("/register", response_class=HTMLResponse)
+def account_page(request: Request):
+    if lookup_account(request):
+        return RedirectResponse("/", status_code=303)
     return TEMPLATES.TemplateResponse(
-        request,
-        "index.html",
-        {"default_date": on_date},
+        request, "account.html", {"mode": request.url.path.lstrip("/"), "account": None}
+    )
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request, on_date: str | None = None):
+    account = lookup_account(request)
+    if not account:
+        return RedirectResponse("/login", status_code=303)
+    if not account.profile_ready:
+        return TEMPLATES.TemplateResponse(request, "account.html", {"mode": "setup", "account": account})
+    day = default_date() if on_date is None else on_date
+    _parse_date(day)
+    return TEMPLATES.TemplateResponse(
+        request, "index.html",
+        {"default_date": day, "account": account, "demo": database_path().name == "demo.db"},
     )
 
 
 @app.get("/api/summary")
-def summary(on_date: str = DEFAULT_DATE, days: int = 28):
+def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28):
     """Return daily summary, logs and multi-day trend series."""
+    user_id = account.id
+    if on_date is None:
+        on_date = default_date()
     end_day = _parse_date(on_date)
     span = max(7, min(days, 60))
 
-    conn = _connect()
-    try:
-        profile = _get_profile(conn)
+    with SessionLocal() as session:
+        profile = _get_profile(session, user_id)
         resting = bmr(profile["weight_kg"], profile["height_cm"], profile["age"], profile["sex"])
-        today = _day_snapshot(conn, profile, resting, on_date)
+        today = _day_snapshot(session, user_id, profile, resting, on_date)
 
-        food_rows = conn.execute(
-            "SELECT fl.id, fl.logged_at, fl.raw_text, f.name, fl.quantity_g, "
-            "fl.kcal, fl.protein_g, fl.carb_g, fl.confidence, fl.method "
-            "FROM food_log fl LEFT JOIN foods f ON f.id = fl.food_id "
-            "WHERE fl.user_id = ? AND date(fl.logged_at) = date(?) "
-            "ORDER BY fl.logged_at DESC, fl.id DESC",
-            (USER_ID, on_date),
-        ).fetchall()
+        food_query = (
+            select(FoodLog.id, FoodLog.logged_at, FoodLog.raw_text, Food.name,
+                   FoodLog.quantity_g, FoodLog.kcal, FoodLog.protein_g, FoodLog.carb_g,
+                   FoodLog.confidence, FoodLog.method)
+            .outerjoin(Food)
+            .where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == end_day.isoformat())
+            .order_by(FoodLog.logged_at.desc(), FoodLog.id.desc())
+        )
+        food_rows = session.execute(food_query).mappings().all()
 
-        ex_rows = conn.execute(
-            "SELECT id, performed_at, duration_min, rpe "
-            "FROM exercise_log "
-            "WHERE user_id = ? AND date(performed_at) = date(?) "
-            "ORDER BY performed_at DESC, id DESC",
-            (USER_ID, on_date),
-        ).fetchall()
+        exercise_query = (
+            select(ExerciseLog.id, ExerciseLog.performed_at, ExerciseLog.duration_min, ExerciseLog.rpe)
+            .where(ExerciseLog.user_id == user_id, func.date(ExerciseLog.performed_at) == end_day.isoformat())
+            .order_by(ExerciseLog.performed_at.desc(), ExerciseLog.id.desc())
+        )
+        ex_rows = session.execute(exercise_query).mappings()
 
         exercise_logs = [
             {
@@ -167,7 +219,7 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
         series = []
         for offset in range(span):
             d_str = (start_day + timedelta(days=offset)).isoformat()
-            snap = _day_snapshot(conn, profile, resting, d_str)
+            snap = today if d_str == on_date else _day_snapshot(session, user_id, profile, resting, d_str)
             series.append(
                 {
                     "date": d_str,
@@ -180,11 +232,12 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
                     "carb_dynamic": snap["dynamic_targets"]["carb_g"],
                     "energy_intake": snap["intake"]["energy_kcal"],
                     "energy_dynamic": snap["dynamic_targets"]["energy_kcal"],
+                    "incomplete_food_count": snap["incomplete_food_count"],
                     "false_green": snap["false_green"],
                 }
             )
-        
-        food_count = conn.execute("SELECT COUNT(*) FROM foods").fetchone()[0]
+
+        food_count = session.scalar(select(func.count()).select_from(Food))
 
         return {
             "profile": profile,
@@ -194,73 +247,53 @@ def summary(on_date: str = DEFAULT_DATE, days: int = 28):
             "series": series,
             "food_count": food_count,
         }
-    finally:
-        conn.close()
 
 
 @app.post("/api/food")
-def add_food(payload: FoodInput):
+def add_food(payload: FoodInput, account: CurrentAccount):
     """Resolve and store a free-text food entry."""
     _parse_date(payload.on_date)
-    conn = _connect()
-    try:
-        result = log_food(conn, USER_ID, payload.raw_text.strip(), f"{payload.on_date}T12:00:00")
+    with SessionLocal.begin() as session:
+        result = log_food(session, account.id, payload.raw_text.strip(), f"{payload.on_date}T12:00:00")
         return result
-    finally:
-        conn.close()
 
 
 @app.post("/api/exercise")
-def add_exercise(payload: ExerciseInput):
+def add_exercise(payload: ExerciseInput, account: CurrentAccount):
     """Store a session-RPE training session."""
     _parse_date(payload.on_date)
-    conn = _connect()
-    try:
-        conn.execute(
-            "INSERT INTO exercise_log (user_id, performed_at, duration_min, rpe) "
-            "VALUES (?, ?, ?, ?)",
-            (USER_ID, f"{payload.on_date}T18:00:00", payload.duration_min, payload.rpe),
-        )
-        conn.commit()
+    with SessionLocal.begin() as session:
+        session.add(ExerciseLog(
+            user_id=account.id, performed_at=f"{payload.on_date}T18:00:00",
+            duration_min=payload.duration_min, rpe=payload.rpe,
+        ))
         return {
             "on_date": payload.on_date,
             "duration_min": payload.duration_min,
             "rpe": payload.rpe,
             "session_rpe": session_rpe(payload.rpe, payload.duration_min),
         }
-    finally:
-        conn.close()
 
 
 @app.delete("/api/food/{log_id}")
-def delete_food(log_id: int):
+def delete_food(log_id: int, account: CurrentAccount):
     """Remove one food log entry owned by the active user."""
-    conn = _connect()
-    try:
-        cur = conn.execute(
-            "DELETE FROM food_log WHERE id = ? AND user_id = ?",
-            (log_id, USER_ID),
+    with SessionLocal.begin() as session:
+        cur = session.execute(
+            delete(FoodLog).where(FoodLog.id == log_id, FoodLog.user_id == account.id)
         )
-        conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Food log not found")
         return {"deleted": log_id}
-    finally:
-        conn.close()
 
 
 @app.delete("/api/exercise/{log_id}")
-def delete_exercise(log_id: int):
+def delete_exercise(log_id: int, account: CurrentAccount):
     """Remove one training log entry owned by the active user."""
-    conn = _connect()
-    try:
-        cur = conn.execute(
-            "DELETE FROM exercise_log WHERE id = ? AND user_id = ?",
-            (log_id, USER_ID),
+    with SessionLocal.begin() as session:
+        cur = session.execute(
+            delete(ExerciseLog).where(ExerciseLog.id == log_id, ExerciseLog.user_id == account.id)
         )
-        conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Exercise log not found")
         return {"deleted": log_id}
-    finally:
-        conn.close()

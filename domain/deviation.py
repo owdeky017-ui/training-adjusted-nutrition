@@ -2,6 +2,10 @@
 
 from datetime import date
 
+from sqlalchemy import func, or_, select
+
+from models import FoodLog
+
 TOLERANCE = 0.10
 
 
@@ -26,6 +30,8 @@ def _compare(intake, target_val, tolerance):
         "intake": round(actual, 1),
         "target": round(goal, 1),
         "diff": round(diff, 1),
+        # Distance to the exact goal is independent of the status tolerance.
+        "remaining": round(max(0.0, -diff), 1),
         "pct": round(ratio * 100.0, 1),
         "status": status,
     }
@@ -44,17 +50,18 @@ def deviation(intake_kcal, protein_g, carb_g, target, tolerance=TOLERANCE):
     }
 
 
-def daily_intake(conn, user_id, on_date):
-    """Sum resolved energy, protein and carbohydrate intake for one day."""
-    date.fromisoformat(on_date)
-    row = conn.execute(
-        "SELECT COALESCE(SUM(kcal), 0), COALESCE(SUM(protein_g), 0), "
-        "COALESCE(SUM(carb_g), 0) FROM food_log "
-        "WHERE user_id = ? AND date(logged_at) = date(?)",
-        (user_id, on_date),
-    ).fetchone()
-    return {
-        "energy_kcal": round(float(row[0]), 1),
-        "protein_g": round(float(row[1]), 1),
-        "carb_g": round(float(row[2]), 1),
+def daily_intake(session, user_id, on_date):
+    """Return recorded totals and the number of foods missing any tracked value."""
+    day = date.fromisoformat(on_date)
+    incomplete = or_(FoodLog.kcal.is_(None), FoodLog.protein_g.is_(None), FoodLog.carb_g.is_(None))
+    stmt = select(
+        func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g),
+        func.count().filter(incomplete),
+    ).where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == day.isoformat())
+    kcal, protein, carbs, missing = session.execute(stmt).one()
+    totals = {
+        "energy_kcal": round(float(kcal or 0), 1),
+        "protein_g": round(float(protein or 0), 1),
+        "carb_g": round(float(carbs or 0), 1),
     }
+    return totals, missing

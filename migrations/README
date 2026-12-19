@@ -1,0 +1,17 @@
+SQLite migrations
+
+The project README covers setup and everyday commands. Keep published revisions
+and the legacy data/schema.sql snapshot unchanged. Add new revisions for changes.
+
+env.py uses the application environment selector or a connection supplied by the
+setup scripts. Only online migrations are supported because revision 0001 checks
+the actual schema before adopting an existing database.
+
+When SQLite replaces a parent table, dropping the old table can cascade into child
+rows. The migration connection suspends foreign-key enforcement before beginning
+the DDL transaction. It runs foreign_key_check before commit and restores enforcement
+after commit or rollback. The application keeps its own foreign keys enabled.
+
+The migration dialect reads inline delete actions directly from SQLite and recognises
+INTEGER rowid keys and explicit AUTOINCREMENT. Verify indexes, triggers, constraints
+and sequence behaviour when reviewing any future batch rebuild.

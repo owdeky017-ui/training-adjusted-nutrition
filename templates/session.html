@@ -1,0 +1,33 @@
+<script>
+  const pageAccount = {{ (account.id if account else none) | tojson }};
+  const channel = "BroadcastChannel" in window ? new BroadcastChannel("fyp-account") : null;
+  if (channel) channel.onmessage = () => location.replace("/");
+  window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });
+
+  function accountChanged(path) {
+    channel?.postMessage("changed");
+    location.replace(path);
+  }
+
+  async function apiFetch(url, options = {}) {
+    const headers = new Headers(options.headers);
+    headers.set("X-Requested-With", "XMLHttpRequest");
+    if (pageAccount !== null) headers.set("X-Account-ID", pageAccount);
+    const res = await fetch(url, { ...options, headers, credentials: "same-origin" });
+    if (!res.ok) {
+      if (res.status === 401 && pageAccount !== null) location.replace("/login");
+      const error = await res.json().catch(() => ({}));
+      throw new Error(typeof error.detail === "string" ? error.detail : "Check your entry and try again.");
+    }
+    return res;
+  }
+
+  async function signOut() {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+      accountChanged("/login");
+    } catch (error) {
+      window.alert("Sign out failed. Please try again.");
+    }
+  }
+</script>

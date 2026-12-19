@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Training-Load-Driven Nutrient Requirements</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -68,16 +68,18 @@
       gap: 14px; margin-bottom: 16px;
     }
     .grid-2 {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
       gap: 14px; margin-bottom: 16px;
     }
     .card {
+      min-width: 0; overflow-x: auto;
       background: var(--card); border: 1px solid var(--border);
       border-radius: 12px; padding: 16px;
     }
     .card h2 { margin: 0 0 10px; font-size: 0.95rem; color: var(--muted); font-weight: 600; }
     .big { font-size: 1.55rem; font-weight: 700; margin: 4px 0; }
     .meta { font-size: 0.84rem; color: var(--muted); }
+    .remaining { margin: 8px 0 4px; font-size: 0.94rem; font-weight: 600; }
     .badge {
       display: inline-block; padding: 2px 8px; border-radius: 999px;
       font-size: 0.76rem; font-weight: 600; text-transform: uppercase;
@@ -104,16 +106,22 @@
 </head>
 <body>
   <div class="wrap">
+    <div class="controls" style="justify-content:flex-end;margin-bottom:12px">
+      <span class="meta" style="overflow-wrap:anywhere">{{ account.email }}</span>
+      <button class="btn" type="button" onclick="signOut()">Sign out</button>
+    </div>
     <header>
       <div>
         <h1>Training-Load-Driven Nutrient Requirements</h1>
         <p class="subtitle">Nutrition targets that move with training load</p>
+        {% if demo %}
         <div class="demo-links">
           Demo jump:
           <a onclick="jumpDate('2026-11-14')">Normal (Nov 14)</a>
           <a onclick="jumpDate('2026-11-21')">Heavy / False Green (Nov 21)</a>
           <a onclick="jumpDate('2026-11-28')">Deload (Nov 28)</a>
         </div>
+        {% endif %}
       </div>
       <div class="controls">
         <button class="btn" onclick="stepDate(-1)">&larr; Prev</button>
@@ -125,6 +133,7 @@
     <div id="statusBar" class="status-bar">Loading profile and food database...</div>
     <div id="falseGreenAlert" class="alert"></div>
 
+    <div id="incompleteAlert" class="alert" role="status"></div>
     <div class="grid-4">
       <div class="card">
         <h2>Training Load (session-RPE)</h2>
@@ -136,18 +145,21 @@
         <h2>Energy (kcal)</h2>
         <div class="big" id="energyVal">-</div>
         <div id="energyBadge"></div>
+        <div class="remaining" id="energyRemaining"></div>
         <div class="meta" id="energyDetail"></div>
       </div>
       <div class="card">
         <h2>Protein (g)</h2>
         <div class="big" id="proteinVal">-</div>
         <div id="proteinBadge"></div>
+        <div class="remaining" id="proteinRemaining"></div>
         <div class="meta" id="proteinDetail"></div>
       </div>
       <div class="card">
         <h2>Carbohydrate (g)</h2>
         <div class="big" id="carbVal">-</div>
         <div id="carbBadge"></div>
+        <div class="remaining" id="carbRemaining"></div>
         <div class="meta" id="carbDetail"></div>
       </div>
     </div>
@@ -221,7 +233,11 @@
     </div>
   </div>
 
+  {% include 'session.html' %}
   <script>
+    window.addEventListener("unhandledrejection", event => {
+      document.getElementById("statusBar").textContent = event.reason.message || "Request failed.";
+    });
     let chart = null;
     let lastData = null;
     let activeMetric = "protein";
@@ -267,11 +283,17 @@
       document.getElementById(prefix + "Val").textContent = `${dev.intake} / ${dev.target} ${unit}`;
       document.getElementById(prefix + "Badge").innerHTML =
         `<span class="badge ${statusClass(dev.status)}">${esc(dev.status)} (${sign}${dev.pct}%)</span>`;
+      document.getElementById(prefix + "Remaining").textContent =
+        `${dev.remaining} ${unit} remaining`;
       document.getElementById(prefix + "Detail").textContent =
         `Diff: ${sign}${dev.diff} ${unit} | Fixed target: ${fixedTarget} ${unit}`;
     }
 
     function renderChart(series) {
+      if (typeof Chart === "undefined") {
+        document.querySelector(".chart-box").textContent = "Chart unavailable. Check your connection.";
+        return;
+      }
       const labels = series.map(d => d.date.slice(5));
       const cfg = {
         protein: {
@@ -338,9 +360,13 @@
       });
     }
 
+    function nutrientValue(value, unit = "") {
+      return value == null ? "-" : String(value) + unit;
+    }
+
     async function loadSummary() {
       const day = document.getElementById("datePicker").value;
-      const res = await fetch(`/api/summary?on_date=${encodeURIComponent(day)}`);
+      const res = await apiFetch(`/api/summary?on_date=${encodeURIComponent(day)}`);
       const data = await res.json();
       lastData = data;
 
@@ -362,12 +388,20 @@
       renderNutrient("carb", t.deviation.carb_g, t.fixed_targets.carb_g, "g");
 
       const alertBox = document.getElementById("falseGreenAlert");
+      const warning = document.getElementById("incompleteAlert");
+      const missing = t.incomplete_food_count;
+      warning.style.display = missing ? "block" : "none";
+      warning.textContent = missing
+        ? `${missing} food ${missing === 1 ? "entry has" : "entries have"} missing values. ` +
+          "Intake and remaining amounts use only recorded nutrient values."
+        : "";
       if (t.false_green) {
         alertBox.style.display = "block";
+        const fixedStatus = t.fixed_deviation.protein_g.status;
         alertBox.textContent =
-          `False-green day detected on ${t.date}: a traditional fixed target (${t.fixed_targets.protein_g} g protein) ` +
-          `marks intake (${t.intake.protein_g} g) as on target, but the load-adjusted target (${t.dynamic_targets.protein_g} g) ` +
-          `flags a ${Math.abs(t.deviation.protein_g.pct)}% protein shortfall.`;
+          `False-green day on ${t.date}. The fixed target (${t.fixed_targets.protein_g} g) ` +
+          `classifies your protein intake (${t.intake.protein_g} g) as ${fixedStatus}. ` +
+          `You are ${Math.abs(t.deviation.protein_g.pct)}% below the load-adjusted target (${t.dynamic_targets.protein_g} g).`;
       } else {
         alertBox.style.display = "none";
       }
@@ -379,7 +413,7 @@
               <td>${esc(r.raw_text)}</td>
               <td>${r.name ? esc(r.name) : '<span class="badge b-red">unresolved</span>'}</td>
               <td>${r.quantity_g ?? "-"}</td>
-              <td>${r.kcal != null ? `${r.kcal} / ${r.protein_g}g / ${r.carb_g}g` : "-"}</td>
+              <td>${r.name ? [nutrientValue(r.kcal), nutrientValue(r.protein_g, "g"), nutrientValue(r.carb_g, "g")].join(" / ") : "-"}</td>
               <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : "-"}</td>
               <td><button class="btn-del" onclick="deleteFood(${r.id})" title="Delete">&times;</button></td>
             </tr>`).join("")
@@ -404,7 +438,7 @@
       event.preventDefault();
       const input = document.getElementById("foodInput");
       const day = document.getElementById("datePicker").value;
-      const res = await fetch("/api/food", {
+      const res = await apiFetch("/api/food", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ raw_text: input.value, on_date: day }),
@@ -414,7 +448,7 @@
       if (r.method === "unresolved") {
         fb.textContent = `Unresolved: "${r.raw_text}" not found in database (confidence 0%, stored without faking zero).`;
       } else {
-        fb.textContent = `Resolved "${r.raw_text}" -> ${r.name} (${r.quantity_g}g, ${r.kcal} kcal, ${r.protein_g}g P, ${r.method}, ${Math.round(r.confidence * 100)}%).`;
+        fb.textContent = `Resolved "${r.raw_text}" -> ${r.name} (${r.quantity_g}g, ${nutrientValue(r.kcal, " kcal")}, ${nutrientValue(r.protein_g, "g P")}, ${r.method}, ${Math.round(r.confidence * 100)}%).`;
       }
       input.value = "";
       loadSummary();
@@ -425,7 +459,7 @@
       const mins = parseFloat(document.getElementById("durationInput").value);
       const rpe = parseFloat(document.getElementById("rpeInput").value);
       const day = document.getElementById("datePicker").value;
-      const res = await fetch("/api/exercise", {
+      const res = await apiFetch("/api/exercise", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ duration_min: mins, rpe: rpe, on_date: day }),
@@ -438,17 +472,17 @@
       loadSummary();
     }
 
-        async function deleteFood(id) {
-      await fetch(`/api/food/${id}`, { method: "DELETE" });
+    async function deleteFood(id) {
+      await apiFetch(`/api/food/${id}`, { method: "DELETE" });
       loadSummary();
     }
 
     async function deleteExercise(id) {
-      await fetch(`/api/exercise/${id}`, { method: "DELETE" });
+      await apiFetch(`/api/exercise/${id}`, { method: "DELETE" });
       loadSummary();
     }
 
-    loadSummary();
+    document.addEventListener("DOMContentLoaded", loadSummary);
   </script>
 </body>
 </html>

@@ -3,3 +3,12 @@ __pycache__/
 *.db
 .venv/
 .env
+*.db.*
+*.db-*
+
+# Local pytest and coverage outputs
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
