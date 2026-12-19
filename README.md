@@ -8,7 +8,7 @@ Nutrition targets that move with training load.
 - `data/` — SQLite schema (`schema.sql`) and minimal test seed (`seed.sql`)
 - `scripts/` — database init (`init_db.py`), 6-week demo seed (`seed_demo.py`), and USDA API importer (`import_foods.py`)
 - `templates/` — single-page web prototype (`index.html`)
-- `tests/` — unit tests for each domain module
+- `tests/` — pytest unit, integration and API tests
 - `database.py` — SQLite connections and safe database creation
 - `main.py` — FastAPI server and REST JSON endpoints
 
@@ -38,7 +38,7 @@ connection when a session releases it, keeping demo and temporary files separate
 For writes, the route uses `with SessionLocal.begin() as session`. A helper such as
 `log_food` adds a record to that session. A flush sends pending SQL to the database
 and can supply a generated ID. The enclosing transaction commits on success and
-rolls back on error. See `tests/test_orm.py` for a failed second write.
+rolls back on error. See `tests/integration/test_orm.py` for a failed second write.
 
 ## Remaining nutrients
 
@@ -77,15 +77,54 @@ Open `http://127.0.0.1:8000` in a browser.
 
 `scripts/import_foods.py` uses the USDA FoodData Central public `DEMO_KEY` by default. Set the `USDA_API_KEY` environment variable to use a personal key.
 
-## Run Unit Tests
+## Run the tests
 
-```bash
-python -m unittest -v tests.test_remaining tests.test_database tests.test_orm
-python -m tests.test_resolver
-python -m tests.test_load
-python -m tests.test_load_window
-python -m tests.test_nutrition
-python -m tests.test_deviation
+Use the project root (the directory containing `main.py`). For a fresh checkout
+in Windows PowerShell, create a virtual environment and install the development
+dependencies once. This also installs the application requirements.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 ```
 
-Tests use isolated databases. No database reset or re-import is needed.
+Run the whole suite, one folder, or one parameterised example:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pytest tests/api -v
+.\.venv\Scripts\python.exe -m pytest tests/unit/test_load.py::test_session_rpe -v
+```
+
+Use `-x` to stop at the first failure and `--lf` to rerun previously failed cases.
+After activating the environment, `python -m pytest` works as a shorter command.
+
+| Directory | What to put here |
+| --- | --- |
+| tests/unit | Calculations with inputs and independently specified expected results. Each parameter row runs as its own case. |
+| tests/integration | SQLite queries, schema checks, transaction boundaries, food resolution and setup scripts. |
+| tests/api | FastAPI TestClient requests covering HTTP status, validation, JSON responses and persisted changes. |
+
+Pytest discovers functions named `test_*`. For example, `assert session_rpe(7.5, 60) == 450`
+fails if the workload changes. Use `pytest.raises(ValueError)` for expected exceptions.
+
+### Fixtures and isolation
+
+Pytest supplies fixtures by argument name. The shared `tests/conftest.py` redirects
+both database paths to a fresh temporary directory for each test. The `seeded_db`
+fixture creates the minimal dataset. Request `session` for direct ORM work or
+`client` in API tests for in-process HTTP. Commit fixture edits before testing
+them through another connection. The `summary` fixture in `tests/api/conftest.py`
+fetches the selected day's dashboard. USDA responses are simulated locally.
+No server, database reset or network connection is needed to run the suite.
+
+### Python statement coverage
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q --cov --cov-report=term-missing --cov-report=html
+```
+
+Open `htmlcov/index.html` to inspect missed lines. The report includes the Python
+application and scripts, excluding tests and the local environment. It measures
+executed statements. Browser interactions and the scientific validity of the
+nutrition model require separate evaluation.

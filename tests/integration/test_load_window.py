@@ -1,0 +1,66 @@
+"""Calendar windows include both endpoints and exclude future sessions."""
+
+import pytest
+from sqlalchemy import delete
+
+from domain.load import acute_load, chronic_load, load_ratio
+from models import ExerciseLog
+
+
+@pytest.fixture
+def empty_log(session):
+    session.execute(delete(ExerciseLog))
+    return session
+
+
+def test_original_trimp_example(empty_log):
+    for day, load in [(25, 100), (24, 80), (23, 60), (22, 40), (21, 30), (20, 20), (19, 10), (18, 500)]:
+        empty_log.add(ExerciseLog(user_id=1, performed_at=f"2026-11-{day}T18:00:00", trimp=load))
+    acute = acute_load(empty_log, 1, "2026-11-25")
+    chronic = chronic_load(empty_log, 1, "2026-11-25")
+    assert acute == 340
+    assert chronic == 210  # (340 + 500) / 4 weeks
+    assert load_ratio(acute, chronic) == 1.62
+
+
+def test_session_rpe_uses_weekly_baseline(empty_log):
+    for day, rpe, minutes in [(25, 8, 60), (23, 6, 50), (10, 5, 40)]:
+        empty_log.add(ExerciseLog(user_id=1, performed_at=f"2026-11-{day}T18:00:00",
+                                  rpe=rpe, duration_min=minutes))
+    acute = acute_load(empty_log, 1, "2026-11-25", metric="session_rpe")
+    chronic = chronic_load(empty_log, 1, "2026-11-25", metric="session_rpe")
+    assert acute == 780
+    assert chronic == 245
+    assert load_ratio(acute, chronic) == 3.18
+
+
+def test_calendar_boundaries_and_multiple_sessions(empty_log):
+    # Powers of two make it possible to identify any incorrectly included row.
+    events = [
+        ("2026-10-28T23:59:59", 1),  # outside 28 days
+        ("2026-10-29T00:00:00", 2),
+        ("2026-11-18T23:59:59", 4),  # outside 7 days
+        ("2026-11-19T00:00:00", 8),
+        ("2026-11-25T00:00:00", 16),
+        ("2026-11-25T23:59:59", 32),
+        ("2026-11-26T00:00:00", 64),
+    ]
+    for timestamp, value in events:
+        empty_log.add(ExerciseLog(user_id=1, performed_at=timestamp, trimp=value))
+    assert acute_load(empty_log, 1, "2026-11-25") == 56
+    assert chronic_load(empty_log, 1, "2026-11-25") == 15.5
+
+
+def test_empty_load_window(empty_log):
+    assert acute_load(empty_log, 1, "2026-11-25") == 0
+    assert chronic_load(empty_log, 1, "2026-11-25") == 0
+
+
+def test_invalid_date(session):
+    with pytest.raises(ValueError):
+        acute_load(session, 1, "2026-99-99")
+
+
+def test_unknown_metric(session):
+    with pytest.raises(ValueError, match="Unsupported load metric"):
+        acute_load(session, 1, "2026-11-25", metric="unknown")
