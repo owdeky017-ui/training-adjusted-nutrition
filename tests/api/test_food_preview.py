@@ -1,0 +1,21 @@
+from models import Food
+
+
+def test_same_name_requires_confirmation_before_saving(client, session, summary):
+    session.add(Food(name="Porridge oats", name_norm="porridge oats", source="fixture",
+                     source_id="duplicate", brand="Second", kcal_100g=370,
+                     protein_100g=12, carb_100g=61, fat_100g=6))
+    session.commit()
+    before = summary()
+    payload = {"raw_text": "200g porridge oats", "on_date": "2026-12-20"}
+    assert client.post("/api/food", json=payload).status_code == 409
+    preview = client.post("/api/food/preview", json=payload)
+    preview.raise_for_status()
+    choices = preview.json()["candidates"]
+    assert len(choices) == 2
+    assert summary() == before
+    selected = next(c for c in choices if c["brand"] == "Second")
+    saved = client.post("/api/food", json={**payload, "food_id": selected["food_id"],
+                                           "quantity_g": 125})
+    assert saved.json()["protein_g"] == 15
+    assert len(summary()["food_logs"]) == 1
