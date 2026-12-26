@@ -189,7 +189,7 @@ def _day_snapshot(profile, day_str, loads, meals):
 @app.get("/register", response_class=HTMLResponse)
 def account_page(request: Request):
     if lookup_account(request):
-        return RedirectResponse("/legacy", status_code=303)
+        return RedirectResponse("/", status_code=303)
     return TEMPLATES.TemplateResponse(
         request, "account.html", {"mode": request.url.path.lstrip("/"), "account": None}
     )

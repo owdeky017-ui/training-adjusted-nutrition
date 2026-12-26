@@ -1,7 +1,8 @@
+import math
 import re
 
 from rapidfuzz import fuzz, process
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from models import Food, FoodAlias, FoodLog
 
@@ -80,24 +81,37 @@ def strip_portion(text):
 
 
 SUGGESTION_CUTOFF = 78
+MAX_DIRECT_MATCHES = 20
 
 
 def _matches(session, key, fuzzy):
     if not key:
         return [], "unresolved"
-    exact = session.scalars(select(Food).where(Food.name_norm == key).order_by(Food.id)).all()
+    exact = session.scalars(
+        select(Food).where(Food.name_norm == key).order_by(Food.id).limit(MAX_DIRECT_MATCHES)
+    ).all()
     if exact:
         return exact, "exact"
-    aliases = session.scalars(select(Food).join(FoodAlias)
-                              .where(FoodAlias.alias_norm == key).order_by(Food.id)).all()
+    aliases = session.scalars(
+        select(Food).join(FoodAlias).where(FoodAlias.alias_norm == key)
+        .order_by(Food.id).limit(MAX_DIRECT_MATCHES)
+    ).all()
     if aliases:
         return aliases, "alias"
     if not fuzzy or len(key) < 4:
         return [], "unresolved"
 
-    # Rank labels in memory only on misses. Candidate scores never authorise a write.
-    labels = select(Food.id, Food.name_norm).union_all(
-        select(FoodAlias.food_id, FoodAlias.alias_norm))
+    # fuzz.ratio cannot exceed 200 * min(a, b) / (a + b) for lengths a, b.
+    # Include both boundary lengths. Revisit these bounds if the scorer changes.
+    min_len = math.ceil(len(key) * SUGGESTION_CUTOFF / (200 - SUGGESTION_CUTOFF))
+    max_len = len(key) * (200 - SUGGESTION_CUTOFF) // SUGGESTION_CUTOFF
+    labels = select(Food.id, Food.name_norm).where(
+        func.length(Food.name_norm).between(min_len, max_len)
+    ).union_all(
+        select(FoodAlias.food_id, FoodAlias.alias_norm).where(
+            func.length(FoodAlias.alias_norm).between(min_len, max_len)
+        )
+    )
     names = session.execute(labels.order_by("id")).all()
     ranked = process.extract(key, [name for _, name in names], scorer=fuzz.ratio,
                              score_cutoff=SUGGESTION_CUTOFF, limit=9)

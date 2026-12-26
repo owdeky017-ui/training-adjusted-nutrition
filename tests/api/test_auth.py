@@ -53,7 +53,11 @@ def test_registration_and_first_profile(browser, session):
     assert browser.get("/api/auth/me").json()["profile_ready"] is True
     assert browser.get("/api/summary").json()["today"]["date"] == date.today().isoformat()
     assert browser.get("/api/summary?on_date=2026-11-07").json()["food_logs"] == []
-    assert "Sign out" in browser.get("/login").text
+    for path in ("/login", "/register"):
+        redirect = browser.get(path, follow_redirects=False)
+        assert redirect.status_code == 303
+        assert redirect.headers["location"] == "/"
+    assert "Sign out" in browser.get("/legacy").text
 
 
 @pytest.mark.parametrize("data", [

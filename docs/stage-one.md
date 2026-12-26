@@ -46,7 +46,7 @@ in another terminal. Open [Vite](http://127.0.0.1:5173/ui/). The proxy forwards
 | Account | `POST /api/auth/register`, `/login`, `/setup`, `/logout` under `/api/auth` | Disable submission while saving. A changed account triggers a fresh context across tabs. |
 | Profile | `GET /api/profile`, `PUT /api/profile` with the returned version | On 409 keep the draft, offer to reload saved values and show history. |
 | Dashboard | `GET /api/summary?on_date=2026-11-21&days=28` | Display empty days, abort stale reads, flag incomplete totals and use the fixed target for each date. |
-| Meal | `POST /api/food/preview` with `{"raw_text":"100g chiken breast"}` | Return all direct same-name choices or up to three typo suggestions. Cancelling leaves the log unchanged. |
+| Meal | `POST /api/food/preview` with `{"raw_text":"100g chiken breast"}` | Return the first 20 direct same-name or alias choices by ID or up to three typo suggestions. Cancelling leaves the log unchanged. |
 | Save meal | `POST /api/food` with raw text, date as `on_date`, candidate `food_id` and `quantity_g` | Recheck the selection. Omit both selection fields for a unique match or send `unresolved: true` to keep the original text. Unconfirmed ambiguity gives 409. |
 | Training | `POST /api/exercise` with `{"duration_min":30,"rpe":6,"on_date":"2026-11-21"}` | Show form validation, refresh totals on save and allow deletion. |
 
