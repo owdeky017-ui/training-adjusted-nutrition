@@ -71,6 +71,25 @@ function Targets({ today }) {
   </>
 }
 
+function FoodRecord({ row, busy, onRemove }) {
+  const { identification, weight_source, available, total, missing } = row.evidence
+  return <li className="food-record">
+    <div className="food-title">
+      <strong>{row.name || row.raw_text}</strong>
+      {row.quantity_g != null && <span>{row.quantity_g} g</span>}
+      <button className="btn-del" aria-label={'Delete food ' + row.id} disabled={busy} onClick={onRemove}>×</button>
+    </div>
+    {row.name && <div className="food-raw">Entered as “{row.raw_text}”</div>}
+    <dl className="food-evidence">
+      <div><dt>Identification</dt><dd>{identification}</dd></div>
+      <div><dt>Weight source</dt><dd>{weight_source}</dd></div>
+      <div><dt>Nutrient data</dt><dd className={missing.length ? 'partial' : 'complete'}>{available}/{total} available</dd></div>
+    </dl>
+    {available > 0 && <div className="food-macros">{row.kcal ?? '–'} kcal · Protein {row.protein_g ?? '–'} g · Carbs {row.carb_g ?? '–'} g · Fat {row.fat_g ?? '–'} g</div>}
+    {missing.length > 0 && <div className="food-missing">Missing {missing.join(', ')}</div>}
+  </li>
+}
+
 function Logs({ data, refresh }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -84,29 +103,27 @@ function Logs({ data, refresh }) {
   }
   return <>
     {error && <p role="alert">{error}</p>}
-    <div className="grid-2">{['food','exercise'].map(type => {
-      const food = type === 'food'
-      const rows = data[type + '_logs']
-      const labels = food ? ['Raw text','Resolved','g','kcal / P / C','Conf.'] : ['Time','Min','RPE','Load']
-      return <section key={type} className="card">
-        <h2>{food ? 'Food' : 'Training'} Log (Selected Day)</h2>
-        {rows.length ? <table>
-          <thead><tr>{labels.map(label => <th key={label}>{label}</th>)}<th/></tr></thead>
-          <tbody>{rows.map(row => <tr key={row.id}>
-            {food ? <>
-              <td>{row.raw_text}</td><td>{row.name ?? 'Unresolved'}</td><td>{row.quantity_g ?? '–'}</td>
-              <td>{[row.kcal,row.protein_g,row.carb_g].map(n => n ?? '–').join(' / ')}</td>
-              <td>{row.method} {row.confidence != null && Math.round(row.confidence * 100) + '%'}</td>
-            </> : <>
-              <td>{row.performed_at.slice(11,16)}</td><td>{row.duration_min}</td>
-              <td>{row.rpe}</td><td>{row.session_rpe ?? '–'}</td>
-            </>}
-            <td><button className="btn-del" aria-label={'Delete ' + type + ' ' + row.id} disabled={busy}
-              onClick={() => remove('/' + type + '/' + row.id)}>×</button></td>
+    <div className="grid-2">
+      <section className="card">
+        <h2>Food Log (Selected Day)</h2>
+        {data.food_logs.length ? <ul className="food-records">
+          {data.food_logs.map(row => <FoodRecord key={row.id} row={row} busy={busy}
+            onRemove={() => remove('/food/' + row.id)}/>)}
+        </ul> : <p className="meta">No entries for this day.</p>}
+      </section>
+      <section className="card">
+        <h2>Training Log (Selected Day)</h2>
+        {data.exercise_logs.length ? <table>
+          <thead><tr><th>Time</th><th>Min</th><th>RPE</th><th>Load</th><th/></tr></thead>
+          <tbody>{data.exercise_logs.map(row => <tr key={row.id}>
+            <td>{row.performed_at.slice(11,16)}</td><td>{row.duration_min}</td>
+            <td>{row.rpe}</td><td>{row.session_rpe ?? '–'}</td>
+            <td><button className="btn-del" aria-label={'Delete exercise ' + row.id} disabled={busy}
+              onClick={() => remove('/exercise/' + row.id)}>×</button></td>
           </tr>)}</tbody>
         </table> : <p className="meta">No entries for this day.</p>}
       </section>
-    })}</div>
+    </div>
   </>
 }
 

@@ -59,7 +59,7 @@ export function FoodForm({ day, refresh }) {
           setGrams(items[i].quantity_g)
         }}>
           {items.map((c,i) => <option value={i} key={c.food_id}>
-            {[c.name, c.brand, c.quantity_g + ' g (' + c.portion_source + ')'].filter(Boolean).join(' · ')}
+            {[c.name, c.brand, c.quantity_g + ' g (' + c.evidence.weight_source + ')'].filter(Boolean).join(' · ')}
           </option>)}
         </select>
         <label>Grams <input type="number" value={grams} min=".1" max="100000" step=".1" required

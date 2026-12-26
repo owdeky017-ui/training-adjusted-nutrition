@@ -25,16 +25,39 @@ NUMBER_WORDS = {
     "eight": 8.0, "nine": 9.0, "ten": 10.0, "half": 0.5,
 }
 
-# Historical heuristic weights for automatic resolutions. These are not
-# calibrated probabilities. Manual choices have no algorithmic score.
-CONFIDENCE = {
-    ("exact", "explicit"): 0.95,
-    ("exact", "serving"): 0.85,
-    ("exact", "portion"): 0.70,
-    ("alias", "explicit"): 0.88,
-    ("alias", "serving"): 0.75,
-    ("alias", "portion"): 0.62,
+IDENTIFICATION = {
+    "exact": "Standard name",
+    "alias": "Alias",
+    "suggestion": "Similar name",
+    "confirmed": "User confirmed",
+    "unresolved": "Unresolved",
 }
+WEIGHT_SOURCES = {
+    "explicit": "Entered weight",
+    "portion": "Portion estimate",
+    "serving": "Default serving",
+    "fallback": "100 g fallback",
+    "manual": "Edited weight",
+}
+NUTRIENTS = {"kcal": "energy", "protein_g": "protein", "carb_g": "carbohydrate", "fat_g": "fat"}
+
+
+def describe_food(record):
+    """Describe saved evidence without recomputing a past decision or assigning a probability."""
+    missing = [label for field, label in NUTRIENTS.items() if record[field] is None]
+    weight = WEIGHT_SOURCES.get(record["portion_source"], "Not recorded")
+    return {
+        "identification": IDENTIFICATION.get(record["method"], "Not recorded"),
+        "weight_source": weight if record["quantity_g"] is not None else "No weight",
+        "available": len(NUTRIENTS) - len(missing),
+        "total": len(NUTRIENTS),
+        "missing": missing,
+    }
+
+
+def food_result(record):
+    # The deprecated response field stays null for clients that expect it.
+    return dict(record, confidence=None, evidence=describe_food(record))
 
 _PORTION_RE = re.compile(
     r"^\s*(?P<num>\d+(?:\.\d+)?|[a-z]+)\s+(?P<unit>[a-z]+)(?:\s+of)?\s+(?P<rest>.+)$",
@@ -122,27 +145,35 @@ def _matches(session, key, fuzzy):
     return [foods[i] for i in ids if i in foods], "suggestion"
 
 
-def _entry(raw_text, key, row, method, quantity, portion):
+def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None):
     if row is None:
-        return dict(raw_text=raw_text, matched_key=key, food_id=None, name=None, brand=None,
-                    quantity_g=None, kcal=None, protein_g=None, carb_g=None, fat_g=None,
-                    confidence=0.0, method="unresolved", portion_source=None)
+        return food_result(dict(
+            raw_text=raw_text, matched_key=key, food_id=None, name=None, brand=None,
+            quantity_g=None, kcal=None, protein_g=None, carb_g=None, fat_g=None,
+            method="unresolved", portion_source=None,
+        ))
     if quantity is not None:
         grams, source = quantity, "explicit"
     elif portion is not None:
         grams, source = portion, "portion"
+    elif row.serving_g:
+        grams, source = row.serving_g, "serving"
     else:
-        grams, source = row.serving_g or 100.0, "serving"
+        grams, source = 100.0, "fallback"
+
+    if reviewed_grams is not None and reviewed_grams != round(grams, 1):
+        grams, source = reviewed_grams, "manual"
 
     def scaled(value):
         return None if value is None else round(value * (grams / 100.0), 1)
 
-    return dict(raw_text=raw_text, matched_key=key, food_id=row.id, name=row.name,
-                brand=row.brand, quantity_g=round(grams, 1),
-                kcal=scaled(row.kcal_100g), protein_g=scaled(row.protein_100g),
-                carb_g=scaled(row.carb_100g), fat_g=scaled(row.fat_100g),
-                confidence=CONFIDENCE[method, source] if method in {"exact", "alias"} else None,
-                method=method, portion_source=source)
+    return food_result(dict(
+        raw_text=raw_text, matched_key=key, food_id=row.id, name=row.name,
+        brand=row.brand, quantity_g=round(grams, 1),
+        kcal=scaled(row.kcal_100g), protein_g=scaled(row.protein_100g),
+        carb_g=scaled(row.carb_100g), fat_g=scaled(row.fat_100g),
+        method=method, portion_source=source,
+    ))
 
 
 def _parse(raw_text):
@@ -172,7 +203,7 @@ class ConfirmFood(ValueError):
 
 
 def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=False, *, fuzzy=True):
-    """Preserve automatic resolution and keep manual choices unscored."""
+    """Record the identification decision separately from the weight source."""
     if unresolved:
         return _entry(raw_text, _parse(raw_text)[2], None, "unresolved", None, None)
     if food_id is None:
@@ -183,7 +214,7 @@ def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=Fa
 
     # A user can choose a duplicate or correct a typo. Check the selected label
     # without fetching the catalogue again or accepting an unrelated ID.
-    _, _, key = _parse(raw_text)
+    qty, portion, key = _parse(raw_text)
     row = session.get(Food, food_id)
     if row is None:
         raise ConfirmFood("Food is no longer available.")
@@ -197,7 +228,7 @@ def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=Fa
         relevant = False
     if not relevant:
         raise ConfirmFood("Food choices changed. Review the entry again.")
-    return _entry(raw_text, key, row, "confirmed", quantity_g, None)
+    return _entry(raw_text, key, row, "confirmed", qty, portion, reviewed_grams=quantity_g)
 
 
 def log_food(session, user_id, raw_text, logged_at, **selection):
@@ -207,6 +238,6 @@ def log_food(session, user_id, raw_text, logged_at, **selection):
         user_id=user_id, logged_at=logged_at, raw_text=raw_text,
         food_id=result["food_id"], quantity_g=result["quantity_g"],
         kcal=result["kcal"], protein_g=result["protein_g"], carb_g=result["carb_g"],
-        fat_g=result["fat_g"], confidence=result["confidence"], method=result["method"],
+        fat_g=result["fat_g"], method=result["method"], portion_source=result["portion_source"],
     ))
     return result

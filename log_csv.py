@@ -39,7 +39,7 @@ def parse_row(row, user_id, db):
         raise ValueError
     # CSV never offers fuzzy choices. Keep unknown text and flag exact duplicates.
     item = select_entry(db, row["food"], fuzzy=False)
-    fields = ("food_id", "quantity_g", "kcal", "protein_g", "carb_g", "fat_g", "confidence", "method")
+    fields = ("food_id", "quantity_g", "kcal", "protein_g", "carb_g", "fat_g", "portion_source", "method")
     return FoodLog(user_id=user_id, logged_at=day + "T12:00:00", raw_text=row["food"],
                    **{key: item[key] for key in fields})
 

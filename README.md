@@ -27,7 +27,9 @@ Nutrition targets that move with training load.
 
 `models.py` maps the seven original tables in `data/schema.sql`, the
 session table `login_sessions` from revision `0002`, `profile_history` from
-`0003` and `imported_rows` from `0004`. Opening the app requires an existing
+`0003` and `imported_rows` from `0004`. Revision `0005` adds `portion_source` to
+`food_log`. Back up existing files and upgrade each to head before launching.
+Opening the app requires an existing
 database. Importing the models never creates tables or migrates data.
 Setup applies Alembic revisions to a private file before seeding it. SQLite
 remains the local database. [The PostgreSQL rehearsal](docs/stage-one.md#postgresql)
@@ -147,7 +149,9 @@ installing Playwright Chromium. See the [verification guide](docs/stage-one.md)
 for Node setup, the optional development proxy, local PostgreSQL and demo steps.
 
 `GET /api/context` loads account and date information. `POST /api/food/preview`
-returns an automatic resolution or options for review. The React dashboard
+returns an automatic resolution or options for review. Each food record shows
+[identification, weight source and nutrient availability](docs/stage-one.md#interpreting-food-records).
+The old confidence percentages have been retired. The React dashboard
 previews CSV text at `POST /api/logs/csv/preview`, saves at `POST /api/logs/csv`
 and exports a separate report from `GET /api/logs/export.csv`.
 [See the CSV template and limits](docs/stage-one.md#csv).

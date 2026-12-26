@@ -21,7 +21,7 @@ from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.load import load_ratio, session_rpe, session_windows
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
-from domain.resolver import ConfirmFood, log_food, preview
+from domain.resolver import ConfirmFood, food_result, log_food, preview
 
 BASE = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=str(BASE / "templates"))
@@ -271,7 +271,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         food_query = (
             select(FoodLog.id, FoodLog.logged_at, FoodLog.raw_text, Food.name,
                    FoodLog.quantity_g, FoodLog.kcal, FoodLog.protein_g, FoodLog.carb_g,
-                   FoodLog.confidence, FoodLog.method)
+                   FoodLog.fat_g, FoodLog.portion_source, FoodLog.method)
             .outerjoin(Food)
             .where(FoodLog.user_id == user_id, within_days(FoodLog.logged_at, end_day, end_day))
             .order_by(FoodLog.logged_at.desc(), FoodLog.id.desc())
@@ -315,7 +315,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         return {
             "profile": profile,
             "today": today,
-            "food_logs": [dict(r) for r in food_rows],
+            "food_logs": [food_result(r) for r in food_rows],
             "exercise_logs": [
                 dict(r, session_rpe=session_rpe(r["rpe"], r["duration_min"]))
                 for r in exercise_rows

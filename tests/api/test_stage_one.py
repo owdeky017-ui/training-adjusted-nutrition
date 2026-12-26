@@ -28,18 +28,21 @@ def test_context_changes_and_validation_omits_raw_values(client):
     assert client.get("/api/context").json()["account"] is None
 
 
-@pytest.mark.parametrize("text,method,score", [
-    ("200g chicken breast grilled", "exact", 0.95),
-    ("200g chicken breast", "alias", 0.88),
-    ("2 slices wholemeal bread", "alias", 0.62),
+@pytest.mark.parametrize("text,method,weight", [
+    ("200g chicken breast grilled", "exact", "explicit"),
+    ("200g chicken breast", "alias", "explicit"),
+    ("2 slices wholemeal bread", "alias", "portion"),
 ])
-def test_automatic_entry_preserves_resolution(client, summary, text, method, score):
+def test_automatic_entry_preserves_resolution(client, summary, text, method, weight):
     data = {"raw_text": text, "on_date": "2026-12-20"}
     result = client.post("/api/food/preview", json=data).json()
     assert not result["needs_confirmation"]
     assert client.post("/api/food", json=data).json() == result["entry"]
     saved, = summary()["food_logs"]
-    assert (saved["method"], saved["confidence"]) == (method, score)
+    assert (saved["method"], saved["portion_source"]) == (method, weight)
+    assert saved["confidence"] is None
+    assert saved["evidence"] == result["entry"]["evidence"]
+    assert saved["evidence"]["available"] == 4
 
 
 def forbid_ranking(*args, **kwargs):
@@ -54,6 +57,7 @@ def test_confirm_does_not_repeat_fuzzy_search(client, monkeypatch):
         "food_id": result["candidates"][0]["food_id"]}).json()
     assert selected["method"] == "confirmed" and selected["confidence"] is None
     assert selected["quantity_g"] == 125
+    assert selected["portion_source"] == "manual"
     unknown = client.post("/api/food", json={**data, "unresolved": True}).json()
     assert unknown["brand"] is None
     assert unknown["matched_key"] == result["entry"]["matched_key"] == "chiken breast"

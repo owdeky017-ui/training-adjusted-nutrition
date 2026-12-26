@@ -112,19 +112,7 @@
     <div class="grid-2">
       <div class="card">
         <h2>Food Log (Selected Day)</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Raw Text</th>
-              <th>Resolved</th>
-              <th>g</th>
-              <th>kcal / P / C</th>
-              <th>Conf.</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="foodTable"></tbody>
-        </table>
+        <ul class="food-records" id="foodTable"></ul>
       </div>
       <div class="card">
         <h2>Training Log (Selected Day)</h2>
@@ -321,16 +309,25 @@
 
       const foodBody = document.getElementById("foodTable");
       foodBody.innerHTML = data.food_logs.length
-        ? data.food_logs.map(r => `
-            <tr>
-              <td>${esc(r.raw_text)}</td>
-              <td>${r.name ? esc(r.name) : '<span class="badge b-red">unresolved</span>'}</td>
-              <td>${r.quantity_g ?? "-"}</td>
-              <td>${r.name ? [nutrientValue(r.kcal), nutrientValue(r.protein_g, "g"), nutrientValue(r.carb_g, "g")].join(" / ") : "-"}</td>
-              <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : esc(r.method || "—")}</td>
-              <td><button class="btn-del" onclick="deleteFood(${r.id})" title="Delete">&times;</button></td>
-            </tr>`).join("")
-        : '<tr><td colspan="6" class="meta">No food logged on this date.</td></tr>';
+        ? data.food_logs.map(r => {
+            const info = r.evidence;
+            return `<li class="food-record">
+              <div class="food-title">
+                <strong>${esc(r.name || r.raw_text)}</strong>
+                ${r.quantity_g != null ? `<span>${r.quantity_g} g</span>` : ""}
+                <button class="btn-del" onclick="deleteFood(${r.id})" aria-label="Delete food ${r.id}">&times;</button>
+              </div>
+              ${r.name ? `<div class="food-raw">Entered as “${esc(r.raw_text)}”</div>` : ""}
+              <dl class="food-evidence">
+                <div><dt>Identification</dt><dd>${esc(info.identification)}</dd></div>
+                <div><dt>Weight source</dt><dd>${esc(info.weight_source)}</dd></div>
+                <div><dt>Nutrient data</dt><dd class="${info.missing.length ? 'partial' : 'complete'}">${info.available}/${info.total} available</dd></div>
+              </dl>
+              ${info.available ? `<div class="food-macros">${nutrientValue(r.kcal)} kcal · Protein ${nutrientValue(r.protein_g)} g · Carbs ${nutrientValue(r.carb_g)} g · Fat ${nutrientValue(r.fat_g)} g</div>` : ""}
+              ${info.missing.length ? `<div class="food-missing">Missing ${esc(info.missing.join(", "))}</div>` : ""}
+            </li>`;
+          }).join("")
+        : '<li class="meta">No food logged on this date.</li>';
 
       const exBody = document.getElementById("exerciseTable");
       exBody.innerHTML = data.exercise_logs.length
@@ -386,7 +383,7 @@
         if (draft !== payload || picker.value !== payload.on_date) return;
         if (!needs_confirmation && entry.food_id != null) return saveFood({});
         matches.replaceChildren(...candidates.map(c =>
-          new Option([c.name, c.brand, c.quantity_g + " g (" + c.portion_source + ")"].filter(Boolean).join(" · "), c.food_id)));
+          new Option([c.name, c.brand, c.quantity_g + " g (" + c.evidence.weight_source + ")"].filter(Boolean).join(" · "), c.food_id)));
         matches.onchange = () => { portion.value = candidates[matches.selectedIndex].quantity_g; };
         matches.hidden = portion.parentElement.hidden = review.querySelector("button").hidden = !candidates.length;
         if (candidates.length) matches.onchange();

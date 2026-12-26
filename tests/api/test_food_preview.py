@@ -31,5 +31,5 @@ def test_typo_requires_review_and_candidate_membership(client, summary):
     assert client.post("/api/food", json={**data, "food_id": 1}).status_code == 422
     assert summary() == before
     kept = client.post("/api/food", json={**data, "unresolved": True}).json()
-    assert kept["food_id"] is None and kept["confidence"] == 0
+    assert kept["food_id"] is None and kept["confidence"] is None
     assert summary()["today"]["incomplete_food_count"] == 1

@@ -127,9 +127,11 @@ class FoodLog(Base):
     protein_g: Mapped[float | None]
     carb_g: Mapped[float | None]
     fat_g: Mapped[float | None]
+    # Historical rule scores are retained only for archival compatibility.
     confidence: Mapped[float | None]
     method: Mapped[str | None]
     created_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
+    portion_source: Mapped[str | None]
 
 
 class ImportedRow(Base):

@@ -95,3 +95,25 @@ input[type="text"], input[type="number"] {
 table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
 th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
 th { color: var(--muted); font-weight: 600; }
+.food-records { padding: 0; margin: 0; list-style: none; }
+.food-record { padding: 12px 0; font-size: .86rem; overflow-wrap: anywhere; }
+.food-record:first-child { padding-top: 0; }
+.food-record + .food-record { border-top: 1px solid var(--border); }
+.food-title { display: flex; align-items: baseline; gap: 10px; }
+.food-title strong { flex: 1; }
+.food-title span { font-weight: 600; font-variant-numeric: tabular-nums; }
+.food-raw, .food-macros, .food-missing { font-size: .78rem; }
+.food-raw, .food-evidence dt { color: var(--muted); }
+.food-evidence {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  background: var(--bg); margin: 8px 0; padding: 8px 10px; border-radius: 8px;
+}
+.food-evidence dt { font-size: .73rem; }
+.food-evidence dd { margin: 2px 0 0; font-size: .79rem; font-weight: 600; }
+.food-evidence .complete { color: var(--green); }
+.food-evidence .partial, .food-missing { color: var(--amber); }
+@media (max-width: 430px) {
+  .food-evidence { grid-template-columns: 1fr; gap: 4px; }
+  .food-evidence div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .food-evidence dd { margin: 0; text-align: right; }
+}

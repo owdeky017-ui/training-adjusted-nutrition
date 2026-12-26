@@ -32,6 +32,8 @@ For saved work, follow [the existing database instructions](../README.md#run-the
 Back up each existing SQLite file and run `python -m alembic upgrade head` for the
 selected environment. Revision `0004` adds a per-account import ID table. A downgrade
 to `0003` discards that ID history and could allow a repeated import.
+Revision `0005` stores the weight source on new logs. Existing rows keep
+a null source. Downgrading to `0004` discards these new sources.
 Build before starting or restarting FastAPI so it can mount `/ui/`. The root redirects to React after building. Keep `/legacy` for reference and backend-only fallback. New interface features belong in React.
 
 For hot reload, run FastAPI on 127.0.0.1 port 8000 and `npm --prefix frontend run dev`
@@ -57,19 +59,34 @@ on 403, then correct the input on 400 or 422.
 
 ### Interpreting food records
 
-**Add Food** saves a unique name or alias in one action. It sends the original
-description without a selected ID so the server keeps the automatic method
-and the existing rule-based score. Scores from 0.62 to 0.95 combine name and
-quantity rules. They have not been calibrated against observed correctness.
-For example, “200g chicken breast” uses an alias in the demo catalogue, while
-“200g chicken breast grilled” uses the canonical name. Both can identify the
-same item. The difference in score alone cannot establish which meal was recorded more accurately.
+**Add Food** saves a unique name or alias in one action. Direct results show up
+to 20 names or aliases ordered by food ID. Other direct candidates beyond this
+limit are not selectable from this list. For fuzzy suggestions the database
+first filters names and aliases by length. For lengths a and b, the maximum
+possible ratio is 200 × min(a,b)/(a+b). Only lengths capable of reaching 78
+enter Python ranking. This reduces data transfer. The database can still
+scan the labels. The cutoff is a retrieval threshold.
 
-Ambiguous names and close spellings require review. `confirmed` with null
-confidence means a person chose a food and weight. A value of 1.0 would imply
-unmeasured certainty. `unresolved` retains the input, with zero confidence
-and missing nutrient values. The similarity cutoff only filters suggestions.
-Historic manual entries cannot be converted back to automatic scores reliably.
+Both dashboards use the same evidence for each saved entry.
+
+| Field | Interpretation |
+| --- | --- |
+| Identification | Standard name, alias, user confirmation or unresolved text. |
+| Weight source | Entered grams or kilograms, a portion estimate, a default serving, the 100 g fallback or an edited weight. Confirming a suggested weight retains its source. |
+| Nutrient data | Number of available values out of four, with missing fields named. Zero is a valid value. Coverage does not establish accuracy. Daily targets still use energy, protein and carbohydrate. |
+
+Revision 0005 stores the source separately so later catalogue changes do not
+alter the explanation. Existing weights with an unknown source display
+“Not recorded”. Unresolved food has no applied weight.
+
+The midpoint requirement FR-08 proposed an overall confidence score. Its
+original fixed values had no calibration dataset. This revision replaces
+that presentation with the three fields above. The API keeps a nullable
+`confidence` key for compatibility. New records have no score, including
+unresolved items. Historical values remain untouched in SQLite and are
+excluded from API results. The earlier implementation is available at
+`b03c045`. A future numerical estimate would require independent reference
+foods and weights, a defined error tolerance and held-out calibration checks.
 
 ## CSV
 

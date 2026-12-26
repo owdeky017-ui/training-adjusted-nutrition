@@ -206,3 +206,20 @@ def test_csv_upgrade_preserves_profile_versions_and_scopes_imports(legacy_db):
     command.downgrade(settings, "0003")
     with closing(sqlite3.connect(legacy_db)) as db:
         assert list(db.iterdump()) == original
+
+
+def test_portion_source_upgrade_preserves_old_scores_and_rows(legacy_db):
+    command.upgrade(config(), "0004")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        history = db.execute("SELECT * FROM food_log ORDER BY id").fetchall()
+        assert history
+    command.upgrade(config(), "head")
+    command.check(config())
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM food_log ORDER BY id").fetchall() == [
+            (*row, None) for row in history
+        ]
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    command.downgrade(config(), "0004")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM food_log ORDER BY id").fetchall() == history
