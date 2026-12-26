@@ -77,6 +77,25 @@ def chronic_load(session, user_id, on_date, days=28, metric=DEFAULT_METRIC):
     return round(total / (days / 7), 1)
 
 
+def session_windows(session, user_id, start, end):
+    """Include the 27 preceding days even for the first visible chart point."""
+    first = start - timedelta(days=27)
+    day = func.date(ExerciseLog.performed_at)
+    stmt = select(day, func.sum(LOAD_EXPR["session_rpe"])).where(
+        ExerciseLog.user_id == user_id, day.between(first.isoformat(), end.isoformat())
+    ).group_by(day)
+    daily = {str(key): float(total or 0) for key, total in session.execute(stmt)}
+    # Sum unrounded daily values across fixed calendar windows, including rest days.
+    history = []
+    windows = {}
+    for index in range((end - first).days + 1):
+        key = (first + timedelta(days=index)).isoformat()
+        history.append(daily.get(key, 0.0))
+        if index >= 27:
+            windows[key] = round(sum(history[-7:]), 1), round(sum(history[-28:]) / 4, 1)
+    return windows
+
+
 def load_ratio(acute, chronic):
     """Acute against chronic. Returns None when there is no baseline."""
     if not chronic:

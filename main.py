@@ -15,8 +15,8 @@ from sqlalchemy import delete, func, select
 from auth import CurrentAccount, lookup_account, router as auth_router
 from database import SessionLocal, database_path
 from models import ExerciseLog, Food, FoodLog
-from domain.deviation import daily_intake, deviation
-from domain.load import acute_load, chronic_load, load_ratio, session_rpe
+from domain.deviation import deviation, empty_intake, intake_by_date
+from domain.load import load_ratio, session_rpe, session_windows
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
 from domain.resolver import log_food
@@ -111,17 +111,16 @@ def _require_profile(timeline):
     return timeline
 
 
-def _day_snapshot(session, user_id, profile, day_str):
+def _day_snapshot(profile, day_str, loads, meals):
     """Use the measurement values in effect for this specific day."""
     resting = bmr(profile["weight_kg"], profile["height_cm"], profile["age"], profile["sex"])
-    acute = acute_load(session, user_id, day_str, metric="session_rpe")
-    chronic = chronic_load(session, user_id, day_str, metric="session_rpe")
+    acute, chronic = loads[day_str]
     ratio = load_ratio(acute, chronic)
 
     fixed_t = targets(profile["weight_kg"], resting, profile["activity_factor"], None)
     dyn_t = targets(profile["weight_kg"], resting, profile["activity_factor"], ratio)
 
-    intake, missing = daily_intake(session, user_id, day_str)
+    intake, missing = meals.get(day_str, empty_intake())
     fixed_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], fixed_t)
     dyn_dev = deviation(intake["energy_kcal"], intake["protein_g"], intake["carb_g"], dyn_t)
 
@@ -218,7 +217,9 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         if not is_valid_profile(timeline.current):
             raise HTTPException(409, "Complete your profile before calculating targets.")
         profile = timeline.on(on_date)
-        today = _day_snapshot(session, user_id, profile, on_date)
+        loads = session_windows(session, user_id, start_day, end_day)
+        meals = intake_by_date(session, user_id, start_day, end_day)
+        today = _day_snapshot(profile, on_date, loads, meals)
 
         food_query = (
             select(FoodLog.id, FoodLog.logged_at, FoodLog.raw_text, Food.name,
@@ -241,7 +242,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         for offset in range(span):
             d_str = (start_day + timedelta(days=offset)).isoformat()
             snap = today if d_str == on_date else _day_snapshot(
-                session, user_id, timeline.on(d_str), d_str
+                timeline.on(d_str), d_str, loads, meals
             )
             series.append(
                 {
