@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -14,6 +15,7 @@ from sqlalchemy import delete, func, select
 
 from auth import CurrentAccount, lookup_account, router as auth_router
 from database import SessionLocal, database_path
+from log_csv import router as csv_router
 from models import ExerciseLog, Food, FoodLog
 from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.load import load_ratio, session_rpe, session_windows
@@ -29,6 +31,11 @@ app = FastAPI(title="Training-Load-Driven Nutrition Prototype")
 
 
 app.include_router(auth_router)
+app.include_router(csv_router)
+app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
+web_build = BASE / "frontend" / "dist"
+if (web_build / "index.html").is_file():
+    app.mount("/ui", StaticFiles(directory=web_build, html=True), name="ui")
 
 
 @app.middleware("http")
@@ -54,6 +61,8 @@ async def web_policy(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     # FastAPI validation details can include the original request body.
+    if request.url.path.startswith("/api/logs/"):
+        return JSONResponse({"detail": "Check the CSV size, text or date range."}, status_code=422)
     if request.url.path == "/api/profile":
         return JSONResponse({"detail": "Check your profile values and try again."}, status_code=422)
     if request.url.path.startswith("/api/auth/"):
@@ -68,6 +77,12 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 def default_date():
     return DEMO_DATE if database_path().name == "demo.db" else date.today().isoformat()
+
+
+@app.get("/api/context")
+def context(request: Request):
+    return {"account": lookup_account(request), "default_date": default_date(),
+            "demo": database_path().name == "demo.db"}
 
 
 class FoodInput(BaseModel):
@@ -238,14 +253,14 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
                    FoodLog.quantity_g, FoodLog.kcal, FoodLog.protein_g, FoodLog.carb_g,
                    FoodLog.confidence, FoodLog.method)
             .outerjoin(Food)
-            .where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == end_day.isoformat())
+            .where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == end_day)
             .order_by(FoodLog.logged_at.desc(), FoodLog.id.desc())
         )
         food_rows = session.execute(food_query).mappings().all()
 
         exercise_query = (
             select(ExerciseLog.id, ExerciseLog.performed_at, ExerciseLog.duration_min, ExerciseLog.rpe)
-            .where(ExerciseLog.user_id == user_id, func.date(ExerciseLog.performed_at) == end_day.isoformat())
+            .where(ExerciseLog.user_id == user_id, func.date(ExerciseLog.performed_at) == end_day)
             .order_by(ExerciseLog.performed_at.desc(), ExerciseLog.id.desc())
         )
         exercise_rows = session.execute(exercise_query).mappings().all()

@@ -1,0 +1,46 @@
+* { box-sizing: border-box }
+:root { font-family: "Segoe UI", system-ui, sans-serif; color: #14213a; background: #f3f6fb; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 38px 24px }
+main { background: white; width: min(100%, 990px); display: grid; grid-template-columns: 44% 1fr;
+  border-radius: 24px; box-shadow: 0 16px 54px #253c660e, 0 2px 6px #243a5a08; overflow: hidden }
+aside { position: relative; display: flex; flex-direction: column; min-height: 615px; padding: 46px 40px;
+  background: linear-gradient(155deg,#102347 18%,#103477 70%,#144aa4); color: white; overflow: hidden }
+aside > * { position: relative; z-index: 1 }
+.brand { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 650; letter-spacing: .01em }
+.brand svg { width: 35px; height: 35px; flex: none }
+.pitch { margin-top: 67px; font-size: clamp(32px,3.8vw,46px); line-height: 1.1; font-weight: 650; letter-spacing: -.045em }
+.pitch span { color: #9ed5ff }
+aside p { max-width: 290px; color: #d3e2fb; font-size: 16px; line-height: 1.65; margin: 22px 0 135px }
+.chart { position: absolute; bottom: -1px; left: 0; width: 100%; z-index: 0 }
+section { padding: 52px clamp(36px,6vw,74px); align-self: center; min-width: 0 }
+h1 { margin: 0; font-size: 32px; line-height: 1.15; letter-spacing: -.035em; font-weight: 680 }
+section p { color: #576982; font-size: 15px; line-height: 1.55; margin: 12px 0 28px }
+label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px }
+.field { margin-bottom: 19px; min-width: 0 }
+input, select, button { font: inherit }
+input, select { font-size: 15px; padding: 12px 13px; width: 100%; border: 1px solid #cbd6e5; border-radius: 9px;
+  color: inherit; background: white; min-height: 47px }
+input::placeholder { color: #79879e }
+:focus-visible { outline: 3px solid #94baff; outline-offset: 2px }
+button, a { cursor: pointer; color: #1d57c6; font-weight: 600; text-decoration: none }
+button { border: 0; background: transparent; padding: 0 }
+.primary { width: 100%; background: #235edb; border-radius: 10px; padding: 14px; color: white; font-size: 15px; margin-top: 5px }
+.primary:hover { background: #164ab8 }
+button:disabled { opacity: .6; cursor: progress }
+.foot { margin: 24px 0 0; text-align: center; font-size: 14px; overflow-wrap: anywhere }
+.foot a:hover, .foot button:hover { text-decoration: underline }
+.pass { position: relative }
+.pass input { padding-right: 68px }
+.pass button { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: 13px; padding: 6px }
+small { display: block; color: #586b87; margin-top: 7px; line-height: 1.5 }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 15px }
+#error:not(:empty) { font-size: 14px; color: #a22d22; padding: 12px; margin-bottom: 15px; background: #fff3f1; border-radius: 8px }
+@media (max-width: 760px) {
+  body { padding: 14px }
+  main { grid-template-columns: 1fr; max-width: 490px; border-radius: 18px }
+  aside { padding: 20px 24px; min-height: auto }
+  .pitch, aside p, .chart { display: none }
+  section { padding: 32px 24px }
+  h1 { font-size: 28px }
+  input, select { font-size: 16px }
+}

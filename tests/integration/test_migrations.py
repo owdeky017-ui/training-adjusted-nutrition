@@ -167,7 +167,7 @@ def test_profile_history_upgrade_and_downgrade_preserve_current_profile(legacy_d
         db.execute("INSERT INTO login_sessions VALUES ('fixture-digest', 1, 123)")
         db.commit()
         original = list(db.iterdump())
-    command.upgrade(settings, "0003")
+    command.upgrade(settings, "head")
     command.check(settings)
     with closing(sqlite3.connect(legacy_db)) as db:
         db.execute("PRAGMA foreign_keys=ON")

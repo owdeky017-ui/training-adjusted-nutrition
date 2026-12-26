@@ -61,7 +61,7 @@ def _window_sum(session, user_id, on_date, days, metric=DEFAULT_METRIC):
     start = end - timedelta(days=days - 1)
     stmt = select(func.sum(LOAD_EXPR[metric])).where(
         ExerciseLog.user_id == user_id,
-        func.date(ExerciseLog.performed_at).between(start.isoformat(), end.isoformat()),
+        func.date(ExerciseLog.performed_at).between(start, end),
     )
     return float(session.scalar(stmt) or 0)
 
@@ -82,7 +82,7 @@ def session_windows(session, user_id, start, end):
     first = start - timedelta(days=27)
     day = func.date(ExerciseLog.performed_at)
     stmt = select(day, func.sum(LOAD_EXPR["session_rpe"])).where(
-        ExerciseLog.user_id == user_id, day.between(first.isoformat(), end.isoformat())
+        ExerciseLog.user_id == user_id, day.between(first, end)
     ).group_by(day)
     daily = {str(key): float(total or 0) for key, total in session.execute(stmt)}
     # Sum unrounded daily values across fixed calendar windows, including rest days.

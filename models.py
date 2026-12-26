@@ -114,6 +114,14 @@ class FoodLog(Base):
     created_at: Mapped[str] = mapped_column(server_default=text("(datetime('now'))"))
 
 
+class ImportedRow(Base):
+    """Stable external IDs prevent a repeated file from logging the same meal twice."""
+    __tablename__ = "imported_rows"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    import_id: Mapped[str] = mapped_column(primary_key=True)
+
+
 class Exercise(Base):
     __tablename__ = "exercises"
     __table_args__ = {"sqlite_autoincrement": True}

@@ -57,7 +57,7 @@ def intake_by_date(session, user_id, start, end):
     stmt = select(
         day, func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g),
         func.count().filter(incomplete),
-    ).where(FoodLog.user_id == user_id, day.between(start.isoformat(), end.isoformat())).group_by(day)
+    ).where(FoodLog.user_id == user_id, day.between(start, end)).group_by(day)
     results = {}
     for key, kcal, protein, carbs, missing in session.execute(stmt):
         results[str(key)] = ({

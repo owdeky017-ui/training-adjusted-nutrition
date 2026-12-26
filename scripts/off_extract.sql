@@ -6,4 +6,4 @@ list_filter(nutriments,lambda x: x.name='carbohydrates')[1]."100g" AS carb,
 list_filter(nutriments,lambda x: x.name='fat')[1]."100g" AS fat
 FROM 'https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet' WHERE list_has_any(countries_tags, ['en:ireland','en:united-kingdom'])
 AND product_quantity_unit='g' AND list_filter(product_name,lambda x: x.lang='en')[1].text is not null 
-LIMIT 95000) TO 'off.csv' (HEADER, DELIMITER ',');
+LIMIT 400) TO 'off.csv' (HEADER, DELIMITER ',');
