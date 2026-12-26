@@ -119,6 +119,7 @@ export function Transfers({ refresh, start, end }) {
     run(async () => {
       if (file.size > 1000000) throw new Error('Choose a CSV smaller than 1 MB.')
       const csv_text = await file.text()
+      if (Array.from(csv_text).length > 250000) throw new Error('Use at most 250,000 characters per file.')
       const result = await post('/logs/csv/preview', {csv_text})
       setReport({...result, csv_text})
     })

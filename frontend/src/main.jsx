@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { bindAccount, channel, request } from './api'
+import { bindAccount, channel, reloadSession, request } from './api'
 import { Account, Profile } from './Profile'
 import Dashboard from './Dashboard'
 
@@ -13,7 +13,7 @@ function App() {
     const restore = event => { if (event.persisted) location.reload() }
     const sync = event => {
       if (event.data === 'profile-updated') window.dispatchEvent(new Event('profile-updated'))
-      else location.replace(location.pathname)
+      else reloadSession()
     }
     channel?.addEventListener('message', sync)
     window.addEventListener('hashchange', navigate)

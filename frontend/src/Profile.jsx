@@ -104,6 +104,7 @@ export function Profile({ account }) {
   useEffect(() => {
     const controller = new AbortController()
     request('/profile', {signal: controller.signal}).then(d => {
+      if (controller.signal.aborted) return
       setData(d)
       setDirty(false)
       setMessage('')
@@ -135,6 +136,7 @@ export function Profile({ account }) {
       <header><h1>My profile</h1><p>These details set your baseline for daily energy, protein and carbohydrate targets.</p></header>
       {message && <p role="status">{message}</p>}
       <button className="link" disabled={busy} onClick={() => {setData(null); setReload(n => n+1)}}>Reload saved profile</button>
+      {!data && !message && <p role="status">Loading profile…</p>}
       {data && <div className="grid">
         <section className="card"><h2>Measurements &amp; activity</h2>
           <form key={data.version} onSubmit={save} onChange={() => setDirty(true)}

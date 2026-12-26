@@ -4,6 +4,7 @@ import os
 import secrets
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import uvicorn
 
@@ -17,9 +18,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8010)
     args = parser.parse_args()
-    with TemporaryDirectory(prefix="fyp-demo-") as tmp:
-        os.environ["FYP_DB_ENV"] = "demo"
-        database.DATABASES["demo"] = Path(tmp) / "demo.db"
+    with (
+        TemporaryDirectory(prefix="fyp-demo-") as tmp,
+        patch.dict(os.environ, {"FYP_DB_ENV": "demo"}),
+        patch.dict(database.DATABASES, {"demo": Path(tmp) / "demo.db"}),
+    ):
         seed()
         password = secrets.token_urlsafe(18)
         activate(Registration(email="demo@example.org", password=password))
