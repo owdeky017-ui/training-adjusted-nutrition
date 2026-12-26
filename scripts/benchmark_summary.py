@@ -41,7 +41,7 @@ def measure(client, span, runs):
         if statement.lstrip().upper().startswith("SELECT"):
             statements.append(statement)
 
-    engine = database.SessionLocal.kw["bind"]
+    engine = database.current_engine()
     event.listen(engine, "before_cursor_execute", count)
     try:
         for i in range(runs + 1):

@@ -10,6 +10,8 @@ from datetime import date, timedelta
 
 from sqlalchemy import func, select
 
+from domain.dates import within_days
+
 from models import ExerciseLog
 
 TRIMP_COEF = {
@@ -61,7 +63,7 @@ def _window_sum(session, user_id, on_date, days, metric=DEFAULT_METRIC):
     start = end - timedelta(days=days - 1)
     stmt = select(func.sum(LOAD_EXPR[metric])).where(
         ExerciseLog.user_id == user_id,
-        func.date(ExerciseLog.performed_at).between(start, end),
+        within_days(ExerciseLog.performed_at, start, end),
     )
     return float(session.scalar(stmt) or 0)
 
@@ -82,7 +84,7 @@ def session_windows(session, user_id, start, end):
     first = start - timedelta(days=27)
     day = func.date(ExerciseLog.performed_at)
     stmt = select(day, func.sum(LOAD_EXPR["session_rpe"])).where(
-        ExerciseLog.user_id == user_id, day.between(first, end)
+        ExerciseLog.user_id == user_id, within_days(ExerciseLog.performed_at, first, end)
     ).group_by(day)
     daily = {str(key): float(total or 0) for key, total in session.execute(stmt)}
     # Sum unrounded daily values across fixed calendar windows, including rest days.

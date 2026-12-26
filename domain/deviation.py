@@ -4,6 +4,7 @@ from datetime import date
 
 from sqlalchemy import func, or_, select
 
+from domain.dates import within_days
 from models import FoodLog
 
 TOLERANCE = 0.10
@@ -57,7 +58,7 @@ def intake_by_date(session, user_id, start, end):
     stmt = select(
         day, func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g),
         func.count().filter(incomplete),
-    ).where(FoodLog.user_id == user_id, day.between(start, end)).group_by(day)
+    ).where(FoodLog.user_id == user_id, within_days(FoodLog.logged_at, start, end)).group_by(day)
     results = {}
     for key, kcal, protein, carbs, missing in session.execute(stmt):
         results[str(key)] = ({

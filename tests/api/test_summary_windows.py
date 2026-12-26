@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import event
 
-from database import SessionLocal
+from database import current_engine
 from domain.deviation import daily_intake
 from domain.load import acute_load, chronic_load, load_ratio
 from models import ExerciseLog, FoodLog, ProfileHistory
@@ -32,7 +32,7 @@ def test_history_includes_preceding_training_and_empty_dates(session, summary):
 
 def test_select_count_is_independent_of_span(summary):
     counts = []
-    engine = SessionLocal.kw["bind"]
+    engine = current_engine()
 
     def count(conn, cursor, statement, params, context, many):
         if statement.lstrip().upper().startswith("SELECT"):

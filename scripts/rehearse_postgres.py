@@ -17,33 +17,18 @@ from sqlalchemy.schema import CreateSchema, DropSchema
 
 import database
 from main import app
-from models import Base, Food, FoodLog, User
+from models import Base, FoodLog, User
 from scripts.benchmark_summary import benchmark, populate
 from scripts.import_catalogue import load
 from domain.resolver import preview
 
 
-def postgres_metadata():
-    meta = sa.MetaData()
-    for table in Base.metadata.sorted_tables:
-        clone = table.to_metadata(meta)
-        for column in clone.c:
-            if isinstance(column.type, sa.REAL):
-                column.type = sa.Double()
-            if column.server_default and "datetime(" in str(column.server_default.arg):
-                column.server_default = sa.DefaultClause(sa.text(
-                    """to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"""))
-    return meta
-
-
 @contextmanager
 def local_schema():
-    url = sa.engine.make_url(os.environ["FYP_REHEARSAL_URL"])
-    if url.drivername != "postgresql+psycopg" or url.host not in ("localhost", "127.0.0.1", "::1") or url.query:
-        raise ValueError("Provide a loopback postgresql+psycopg rehearsal URL without query options.")
+    url = os.environ["FYP_REHEARSAL_URL"]
     schema = "fyp_" + uuid4().hex
-    admin = sa.create_engine(url)
-    pg = sa.create_engine(url, connect_args={"options": "-csearch_path=" + schema})
+    admin = database.postgres_engine(url)
+    pg = database.postgres_engine(url, schema=schema)
     with admin.begin() as conn:
         conn.execute(CreateSchema(schema))
     try:
@@ -56,7 +41,7 @@ def local_schema():
 
 
 def transfer(source, target):
-    meta = postgres_metadata()
+    meta = Base.metadata
     counts = {}
     with source.connect() as old, target.begin() as new:
         meta.create_all(new)
@@ -125,7 +110,7 @@ def snapshot(source, target):
 
 
 def rehearse(tmp, directory, off):
-    source = database.SessionLocal.kw["bind"]
+    source = database.current_engine()
     report = {}
     populate()
     if directory:
@@ -148,9 +133,13 @@ def rehearse(tmp, directory, off):
             report["sqlite_bytes"] = original.stat().st_size
             report["sqlite"] = exercise_backend(source)
             report["postgres"] = exercise_backend(target)
-            snapshot(tmp / "backup.db", tmp / "restored.db")
-            database.DATABASES["demo"] = tmp / "restored.db"
-            report["restored"] = exercise_backend(source)
+            restored_path = tmp / "restored.db"
+            snapshot(tmp / "backup.db", restored_path)
+            restored = database.sqlite_engine(lambda: database._open(restored_path))
+            try:
+                report["restored"] = exercise_backend(restored)
+            finally:
+                restored.dispose()
             reference = report["sqlite"]
             for key in ["postgres", "restored"]:
                 assert report[key]["history"] == reference["history"]
