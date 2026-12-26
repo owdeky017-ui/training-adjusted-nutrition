@@ -8,7 +8,7 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from sqlalchemy import delete, func, select
 
@@ -19,7 +19,7 @@ from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.load import load_ratio, session_rpe, session_windows
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
-from domain.resolver import log_food
+from domain.resolver import ConfirmFood, log_food, preview
 
 BASE = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=str(BASE / "templates"))
@@ -76,6 +76,18 @@ class FoodInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     raw_text: str = Field(..., min_length=1, max_length=120)
     on_date: str = Field(default_factory=default_date)
+
+
+class FoodSelection(FoodInput):
+    food_id: int | None = Field(default=None, gt=0)
+    quantity_g: float | None = Field(default=None, ge=0.1, le=100000, allow_inf_nan=False)
+    unresolved: bool = False
+
+    @model_validator(mode="after")
+    def check_selection(self):
+        if (self.food_id is None) != (self.quantity_g is None) or (self.food_id and self.unresolved):
+            raise ValueError("Confirm both the food and its weight, or keep it unresolved.")
+        return self
 
 
 class ExerciseInput(BaseModel):
@@ -278,12 +290,24 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         }
 
 
+@app.post("/api/food/preview")
+def preview_food(payload: FoodInput, account: CurrentAccount):
+    _parse_date(payload.on_date)
+    with SessionLocal() as db:
+        return preview(db, payload.raw_text)
+
+
 @app.post("/api/food")
-def add_food(payload: FoodInput, account: CurrentAccount):
-    """Resolve and store a free-text food entry."""
+def add_food(payload: FoodSelection, account: CurrentAccount):
+    """Revalidate a selection and calculate nutrition on the server."""
     day = _parse_date(payload.on_date).isoformat()
-    with SessionLocal.begin() as session:
-        return log_food(session, account.id, payload.raw_text, f"{day}T12:00:00")
+    try:
+        with SessionLocal.begin() as session:
+            return log_food(session, account.id, payload.raw_text, f"{day}T12:00:00",
+                            food_id=payload.food_id, quantity_g=payload.quantity_g,
+                            unresolved=payload.unresolved)
+    except ConfirmFood as exc:
+        raise HTTPException(409, str(exc)) from exc
 
 
 @app.post("/api/exercise")

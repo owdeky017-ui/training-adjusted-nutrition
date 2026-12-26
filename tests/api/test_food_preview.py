@@ -19,3 +19,17 @@ def test_same_name_requires_confirmation_before_saving(client, session, summary)
                                            "quantity_g": 125})
     assert saved.json()["protein_g"] == 15
     assert len(summary()["food_logs"]) == 1
+
+
+def test_typo_requires_review_and_candidate_membership(client, summary):
+    data = {"raw_text": "100g chiken breast", "on_date": "2026-12-20"}
+    before = summary()
+    result = client.post("/api/food/preview", json=data).json()
+    assert result["needs_confirmation"]
+    assert result["candidates"][0]["food_id"] == 1
+    assert client.post("/api/food", json={**data, "food_id": 3, "quantity_g": 100}).status_code == 409
+    assert client.post("/api/food", json={**data, "food_id": 1}).status_code == 422
+    assert summary() == before
+    kept = client.post("/api/food", json={**data, "unresolved": True}).json()
+    assert kept["food_id"] is None and kept["confidence"] == 0
+    assert summary()["today"]["incomplete_food_count"] == 1
