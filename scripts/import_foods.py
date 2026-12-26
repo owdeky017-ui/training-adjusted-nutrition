@@ -12,7 +12,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.dialects import postgresql, sqlite
 
 from database import SessionLocal
 from models import Food
@@ -81,6 +81,7 @@ def import_foods(page_size=100):
 
     with SessionLocal.begin() as session:
         session.connection()  # Check the target file before making network requests.
+        insert = postgresql.insert if session.get_bind().dialect.name == "postgresql" else sqlite.insert
         for source_tag, data_type in DATASETS:
             foods = fetch_page(data_type, api_key, page_size=page_size)
             fetched += len(foods)

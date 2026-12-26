@@ -4,6 +4,7 @@ from datetime import date
 
 from sqlalchemy import func, or_, select
 
+from domain.dates import within_days
 from models import FoodLog
 
 TOLERANCE = 0.10
@@ -50,18 +51,28 @@ def deviation(intake_kcal, protein_g, carb_g, target, tolerance=TOLERANCE):
     }
 
 
-def daily_intake(session, user_id, on_date):
-    """Return recorded totals and the number of foods missing any tracked value."""
-    day = date.fromisoformat(on_date)
+def intake_by_date(session, user_id, start, end):
+    """One aggregate per recorded day. Count incomplete meals only once."""
+    day = func.date(FoodLog.logged_at)
     incomplete = or_(FoodLog.kcal.is_(None), FoodLog.protein_g.is_(None), FoodLog.carb_g.is_(None))
     stmt = select(
-        func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g),
+        day, func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g),
         func.count().filter(incomplete),
-    ).where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == day.isoformat())
-    kcal, protein, carbs, missing = session.execute(stmt).one()
-    totals = {
-        "energy_kcal": round(float(kcal or 0), 1),
-        "protein_g": round(float(protein or 0), 1),
-        "carb_g": round(float(carbs or 0), 1),
-    }
-    return totals, missing
+    ).where(FoodLog.user_id == user_id, within_days(FoodLog.logged_at, start, end)).group_by(day)
+    results = {}
+    for key, kcal, protein, carbs, missing in session.execute(stmt):
+        results[str(key)] = ({
+            "energy_kcal": round(float(kcal or 0), 1),
+            "protein_g": round(float(protein or 0), 1),
+            "carb_g": round(float(carbs or 0), 1),
+        }, missing)
+    return results
+
+
+def empty_intake():
+    return {"energy_kcal": 0.0, "protein_g": 0.0, "carb_g": 0.0}, 0
+
+
+def daily_intake(session, user_id, on_date):
+    day = date.fromisoformat(on_date)
+    return intake_by_date(session, user_id, day, day).get(day.isoformat(), empty_intake())

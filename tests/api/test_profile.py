@@ -43,8 +43,10 @@ def test_profile_requires_login_and_first_setup(browser):
     assert browser.get("/api/profile").status_code == 404
     assert edit(browser, no_profile).status_code == 404
     browser.post("/api/auth/setup", json=values).raise_for_status()
-    assert 'href="/profile"' in browser.get("/").text
-    assert "My profile" in browser.get("/profile").text
+    assert 'href="/profile"' in browser.get("/legacy").text
+    profile = browser.get("/profile").text
+    assert "My profile" in profile
+    assert profile.count('href="/legacy"') == 2
     assert read(browser)["current"] == values
     assert browser.post("/api/auth/setup", json=values).status_code == 409
 

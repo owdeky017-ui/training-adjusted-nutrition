@@ -5,105 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Training-Load-Driven Nutrient Requirements</title>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-  <style>
-    :root {
-      --bg: #f4f6f9;
-      --card: #ffffff;
-      --text: #1e293b;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --accent: #2563eb;
-      --green: #15803d;
-      --green-bg: #dcfce7;
-      --red: #b91c1c;
-      --red-bg: #fee2e2;
-      --amber: #b45309;
-      --amber-bg: #fef3c7;
-      --blue: #1d4ed8;
-      --blue-bg: #dbeafe;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 18px 48px; }
-    header {
-      display: flex; flex-wrap: wrap; justify-content: space-between;
-      align-items: center; gap: 12px; margin-bottom: 18px;
-    }
-    h1 { margin: 0; font-size: 1.35rem; }
-    .subtitle { margin: 2px 0 0; color: var(--muted); font-size: 0.9rem; }
-    .demo-links { margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
-    .demo-links a { color: var(--muted); text-decoration: underline; margin-right: 8px; cursor: pointer; }
-    .demo-links a:hover { color: var(--accent); }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .controls input[type="date"], .btn {
-      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border);
-      background: var(--card); color: var(--text); font-size: 0.85rem; cursor: pointer;
-    }
-    a.btn { color: var(--accent); text-decoration: none; font-weight: 600; }
-    .btn:hover { border-color: var(--accent); color: var(--accent); }
-    .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .btn-primary:hover { background: #1d4ed8; color: #fff; }
-    .status-bar {
-      font-size: 0.83rem; color: var(--muted); background: var(--card);
-      border: 1px solid var(--border); border-radius: 10px;
-      padding: 8px 14px; margin-bottom: 14px;
-    }
-    .btn-del {
-      border: none; background: transparent; color: var(--muted);
-      cursor: pointer; font-size: 0.95rem; padding: 2px 6px; border-radius: 4px;
-    }
-    .btn-del:hover { background: var(--red-bg); color: var(--red); }
-    .alert {
-      display: none; padding: 12px 16px; border-radius: 10px;
-      background: var(--amber-bg); color: var(--amber); border: 1px solid #fcd34d;
-      margin-bottom: 16px; font-size: 0.9rem;
-    }
-    .grid-4 {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px; margin-bottom: 16px;
-    }
-    .grid-2 {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
-      gap: 14px; margin-bottom: 16px;
-    }
-    .card {
-      min-width: 0; overflow-x: auto;
-      background: var(--card); border: 1px solid var(--border);
-      border-radius: 12px; padding: 16px;
-    }
-    .card h2 { margin: 0 0 10px; font-size: 0.95rem; color: var(--muted); font-weight: 600; }
-    .big { font-size: 1.55rem; font-weight: 700; margin: 4px 0; }
-    .meta { font-size: 0.84rem; color: var(--muted); }
-    .remaining { margin: 8px 0 4px; font-size: 0.94rem; font-weight: 600; }
-    .badge {
-      display: inline-block; padding: 2px 8px; border-radius: 999px;
-      font-size: 0.76rem; font-weight: 600; text-transform: uppercase;
-    }
-    .b-green { background: var(--green-bg); color: var(--green); }
-    .b-red { background: var(--red-bg); color: var(--red); }
-    .b-amber { background: var(--amber-bg); color: var(--amber); }
-    .b-blue { background: var(--blue-bg); color: var(--blue); }
-    form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    input[type="text"], input[type="number"] {
-      padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
-      font-size: 0.9rem; flex: 1; min-width: 110px;
-    }
-    .feedback { margin-top: 10px; font-size: 0.85rem; color: var(--muted); min-height: 20px; }
-    .chart-head {
-      display: flex; justify-content: space-between; align-items: center;
-      flex-wrap: wrap; gap: 8px; margin-bottom: 10px;
-    }
-    .chart-box { position: relative; height: 290px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-  </style>
+  <link rel="stylesheet" href="/static/index.css">
 </head>
 <body>
   <div class="wrap">
@@ -173,6 +75,13 @@
           <input id="foodInput" type="text" placeholder="e.g. 200g chicken breast, 2 slices bread, or bubble tea" required />
           <button class="btn btn-primary" type="submit">Add Food</button>
         </form>
+        <form id="reviewFood" style="display:none" aria-label="Review food">
+          <select id="matches" aria-label="Suggested foods" style="max-width:100%"></select>
+          <label>Grams <input id="portion" type="number" step="0.1" min="0.1" max="100000" required></label>
+          <button class="btn btn-primary">Confirm</button>
+          <button class="btn" type="button" id="unknown">Keep unresolved</button>
+          <button class="btn" type="button" id="cancelFood">Cancel</button>
+        </form>
         <div class="feedback" id="foodFeedback" role="status"></div>
       </div>
       <div class="card">
@@ -203,19 +112,7 @@
     <div class="grid-2">
       <div class="card">
         <h2>Food Log (Selected Day)</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Raw Text</th>
-              <th>Resolved</th>
-              <th>g</th>
-              <th>kcal / P / C</th>
-              <th>Conf.</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="foodTable"></tbody>
-        </table>
+        <ul class="food-records" id="foodTable"></ul>
       </div>
       <div class="card">
         <h2>Training Log (Selected Day)</h2>
@@ -263,11 +160,13 @@
     }
 
     function jumpDate(day) {
+      resetFood();
       document.getElementById("datePicker").value = day;
       loadSummary();
     }
 
     function stepDate(delta) {
+      resetFood();
       const picker = document.getElementById("datePicker");
       const [y, m, d] = picker.value.split("-").map(Number);
       const next = new Date(Date.UTC(y, m - 1, d + delta));
@@ -375,7 +274,7 @@
       const p = data.profile;
       document.getElementById("statusBar").textContent =
         `Profile on ${data.today.date}: ${p.weight_kg} kg · ${p.height_cm} cm · ${p.age}y · ${p.sex} · Activity ${p.activity_factor} | ` +
-        `Food DB: ${data.food_count} items (USDA API + seed)`;
+        `Food DB: ${data.food_count} items`;
 
       const t = data.today;
       const ratioText = t.load.ratio == null ? "No baseline" : `${t.load.ratio}x`;
@@ -410,16 +309,25 @@
 
       const foodBody = document.getElementById("foodTable");
       foodBody.innerHTML = data.food_logs.length
-        ? data.food_logs.map(r => `
-            <tr>
-              <td>${esc(r.raw_text)}</td>
-              <td>${r.name ? esc(r.name) : '<span class="badge b-red">unresolved</span>'}</td>
-              <td>${r.quantity_g ?? "-"}</td>
-              <td>${r.name ? [nutrientValue(r.kcal), nutrientValue(r.protein_g, "g"), nutrientValue(r.carb_g, "g")].join(" / ") : "-"}</td>
-              <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : "-"}</td>
-              <td><button class="btn-del" onclick="deleteFood(${r.id})" title="Delete">&times;</button></td>
-            </tr>`).join("")
-        : '<tr><td colspan="6" class="meta">No food logged on this date.</td></tr>';
+        ? data.food_logs.map(r => {
+            const info = r.evidence;
+            return `<li class="food-record">
+              <div class="food-title">
+                <strong>${esc(r.name || r.raw_text)}</strong>
+                ${r.quantity_g != null ? `<span>${r.quantity_g} g</span>` : ""}
+                <button class="btn-del" onclick="deleteFood(${r.id})" aria-label="Delete food ${r.id}">&times;</button>
+              </div>
+              ${r.name ? `<div class="food-raw">Entered as “${esc(r.raw_text)}”</div>` : ""}
+              <dl class="food-evidence">
+                <div><dt>Identification</dt><dd>${esc(info.identification)}</dd></div>
+                <div><dt>Weight source</dt><dd>${esc(info.weight_source)}</dd></div>
+                <div><dt>Nutrient data</dt><dd class="${info.missing.length ? 'partial' : 'complete'}">${info.available}/${info.total} available</dd></div>
+              </dl>
+              ${info.available ? `<div class="food-macros">${nutrientValue(r.kcal)} kcal · Protein ${nutrientValue(r.protein_g)} g · Carbs ${nutrientValue(r.carb_g)} g · Fat ${nutrientValue(r.fat_g)} g</div>` : ""}
+              ${info.missing.length ? `<div class="food-missing">Missing ${esc(info.missing.join(", "))}</div>` : ""}
+            </li>`;
+          }).join("")
+        : '<li class="meta">No food logged on this date.</li>';
 
       const exBody = document.getElementById("exerciseTable");
       exBody.innerHTML = data.exercise_logs.length
@@ -436,31 +344,83 @@
       renderChart(data.series);
     }
 
+    const review = document.getElementById("reviewFood");
+    const foodInput = document.getElementById("foodInput");
+    const feedback = document.getElementById("foodFeedback");
+    const picker = document.getElementById("datePicker");
+    const matches = document.getElementById("matches");
+    const portion = document.getElementById("portion");
+    let draft = null;
+    let saving = false;
+
+    function resetFood() {
+      draft = null;
+      review.style.display = "none";
+      feedback.textContent = "";
+    }
+    foodInput.oninput = resetFood;
+    picker.addEventListener("change", resetFood);
+    document.getElementById("cancelFood").onclick = resetFood;
+
     async function submitFood(event) {
       event.preventDefault();
-      const input = document.getElementById("foodInput");
-      const fb = document.getElementById("foodFeedback");
-      const text = input.value.trim();
-      if (!text) {
-        fb.textContent = "Enter a food name, for example 100g oats.";
-        input.focus();
+      if (saving) return;
+      resetFood();
+      const raw_text = foodInput.value.trim();
+      if (!raw_text) {
+        feedback.textContent = "Enter a food name, for example 100g oats.";
+        foodInput.focus();
         return;
       }
-      const day = document.getElementById("datePicker").value;
-      const res = await apiFetch("/api/food", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ raw_text: text, on_date: day }),
-      });
-      const r = await res.json();
-      if (r.method === "unresolved") {
-        fb.textContent = `Unresolved: "${r.raw_text}" not found in database (confidence 0%, stored without faking zero).`;
-      } else {
-        fb.textContent = `Resolved "${r.raw_text}" -> ${r.name} (${r.quantity_g}g, ${nutrientValue(r.kcal, " kcal")}, ${nutrientValue(r.protein_g, "g P")}, ${r.method}, ${Math.round(r.confidence * 100)}%).`;
+      const payload = { raw_text, on_date: picker.value };
+      draft = payload;
+      try {
+        const res = await apiFetch("/api/food/preview", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const { entry, candidates, needs_confirmation } = await res.json();
+        if (draft !== payload || picker.value !== payload.on_date) return;
+        if (!needs_confirmation && entry.food_id != null) return saveFood({});
+        matches.replaceChildren(...candidates.map(c =>
+          new Option([c.name, c.brand, c.quantity_g + " g (" + c.evidence.weight_source + ")"].filter(Boolean).join(" · "), c.food_id)));
+        matches.onchange = () => { portion.value = candidates[matches.selectedIndex].quantity_g; };
+        matches.hidden = portion.parentElement.hidden = review.querySelector("button").hidden = !candidates.length;
+        if (candidates.length) matches.onchange();
+        feedback.textContent = candidates.length ? "Check the food and weight before saving." : "No food identified. Keep the text or cancel.";
+        review.style.display = "flex";
+      } catch (error) {
+        if (draft === payload) feedback.textContent = error.message;
       }
-      input.value = "";
-      loadSummary();
     }
+
+    async function saveFood(selection) {
+      if (!draft || saving || draft.on_date !== picker.value) return;
+      const pending = draft;
+      saving = true;
+      try {
+        const res = await apiFetch("/api/food", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...pending, ...selection })
+        });
+        const item = await res.json();
+        if (draft === pending) {
+          resetFood();
+          foodInput.value = "";
+          feedback.textContent = item.name ? "Saved " + item.name + " (" + item.quantity_g + " g)." : "Saved as unresolved.";
+        }
+        await loadSummary();
+      } catch (error) {
+        if (draft === pending) feedback.textContent = error.message;
+      } finally {
+        saving = false;
+      }
+    }
+    review.onsubmit = event => {
+      event.preventDefault();
+      saveFood({ food_id: Number(matches.value), quantity_g: portion.valueAsNumber });
+    };
+    document.getElementById("unknown").onclick = () => saveFood({ unresolved: true });
 
     async function submitExercise(event) {
       event.preventDefault();

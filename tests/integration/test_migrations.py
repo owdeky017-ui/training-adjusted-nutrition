@@ -167,7 +167,7 @@ def test_profile_history_upgrade_and_downgrade_preserve_current_profile(legacy_d
         db.execute("INSERT INTO login_sessions VALUES ('fixture-digest', 1, 123)")
         db.commit()
         original = list(db.iterdump())
-    command.upgrade(settings, "0003")
+    command.upgrade(settings, "head")
     command.check(settings)
     with closing(sqlite3.connect(legacy_db)) as db:
         db.execute("PRAGMA foreign_keys=ON")
@@ -180,3 +180,46 @@ def test_profile_history_upgrade_and_downgrade_preserve_current_profile(legacy_d
     command.downgrade(settings, "0002")
     with closing(sqlite3.connect(legacy_db)) as db:
         assert list(db.iterdump()) == original
+
+
+def test_csv_upgrade_preserves_profile_versions_and_scopes_imports(legacy_db):
+    settings = config()
+    command.upgrade(settings, "0003")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        db.execute("INSERT INTO profile_history VALUES (1, '2026-12-01', 76, 178, 22, 'male', 1.55)")
+        db.commit()
+        original = list(db.iterdump())
+    command.upgrade(settings, "head")
+    command.check(settings)
+    with closing(sqlite3.connect(legacy_db)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert db.execute("SELECT * FROM profile_history").fetchall() == [
+            (1, "2026-12-01", 76, 178, 22, "male", 1.55)
+        ]
+        db.execute("INSERT INTO imported_rows VALUES (1, 'fixture-1')")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("INSERT INTO imported_rows VALUES (1, 'fixture-1')")
+        db.execute("DELETE FROM users WHERE id=1")
+        assert db.execute("SELECT COUNT(*) FROM imported_rows").fetchone() == (0,)
+        db.rollback()
+    command.downgrade(settings, "0003")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert list(db.iterdump()) == original
+
+
+def test_portion_source_upgrade_preserves_old_scores_and_rows(legacy_db):
+    command.upgrade(config(), "0004")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        history = db.execute("SELECT * FROM food_log ORDER BY id").fetchall()
+        assert history
+    command.upgrade(config(), "head")
+    command.check(config())
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM food_log ORDER BY id").fetchall() == [
+            (*row, None) for row in history
+        ]
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    command.downgrade(config(), "0004")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM food_log ORDER BY id").fetchall() == history

@@ -2,12 +2,20 @@
 
 Nutrition targets that move with training load.
 
+[Try the disposable React demo](docs/stage-one.md#local-demo) · [Review the Stage 1 experiments](docs/stage-one.md#experiments)
+
 ## Structure
 
 - `domain/` — core calculation modules (`resolver.py`, `load.py`, `nutrition.py`, `deviation.py`)
 - `data/` — frozen pre-Alembic snapshot (`schema.sql`) and minimal test seed (`seed.sql`)
 - `scripts/` — database init (`init_db.py`), 6-week demo seed (`seed_demo.py`), and USDA API importer (`import_foods.py`)
-- `templates/` — sign-in, registration, initial setup, personal profile and dashboard pages
+- `templates/` — Jinja reference pages at `/legacy`, with a fallback at `/` before the first build
+- `frontend/` — React and Vite application at `/ui/`, the default entry after building
+- `scripts/run_demo.py` — disposable local demo with a temporary account
+- `scripts/import_catalogue.py` — checked USDA archive and Open Food Facts import
+- `scripts/benchmark_summary.py`, `evaluate_resolver.py`, `measure_catalogue.py` and `rehearse_postgres.py` — isolated experiments
+- `static/` — styles shared by both interfaces
+- `log_csv.py` — account-specific CSV preview, import and report export
 - `tests/` — pytest unit, integration and API tests
 - `migrations/` — Alembic revisions, configuration and SQLite compatibility helpers
 - `database.py` — SQLite connections and safe database creation
@@ -18,11 +26,14 @@ Nutrition targets that move with training load.
 ## SQLAlchemy in this project
 
 `models.py` maps the seven original tables in `data/schema.sql`, the
-`login_sessions` table from revision `0002` and `profile_history` from `0003`.
-The app opens existing
-files only. Importing the models never creates tables or migrates data.
-Setup applies Alembic revisions to a private file before seeding it. The date expressions,
-database defaults and food import conflict handling require review for PostgreSQL.
+session table `login_sessions` from revision `0002`, `profile_history` from
+`0003` and `imported_rows` from `0004`. Revision `0005` adds `portion_source` to
+`food_log`. Back up existing files and upgrade each to head before launching.
+Opening the app requires an existing
+database. Importing the models never creates tables or migrates data.
+Setup applies Alembic revisions to a private file before seeding it. SQLite
+remains the local database. [The PostgreSQL rehearsal](docs/stage-one.md#postgresql)
+compares synthetic copies in a separate schema.
 
 FastAPI resolves `account: CurrentAccount` before calling a protected route.
 The dependency looks up the session and returns the signed-in account or raises
@@ -129,6 +140,22 @@ app never runs a migration. Downgrading below `0001` is blocked to protect exist
    separately. Run `python -m alembic current --check-heads`, `python -m alembic check`
    and the test suite. Commit the model and revision together.
 
+## React dashboard
+
+Run `npm --prefix frontend ci` and `npm --prefix frontend run build` before
+starting FastAPI. The root opens React when the build is present. Use
+`npm --prefix frontend test` from an activated Python environment after
+installing Playwright Chromium. See the [verification guide](docs/stage-one.md)
+for Node setup, the optional development proxy, local PostgreSQL and demo steps.
+
+`GET /api/context` loads account and date information. `POST /api/food/preview`
+returns an automatic resolution or options for review. Each food record shows
+[identification, weight source and nutrient availability](docs/stage-one.md#interpreting-food-records).
+The old confidence percentages have been retired. The React dashboard
+previews CSV text at `POST /api/logs/csv/preview`, saves at `POST /api/logs/csv`
+and exports a separate report from `GET /api/logs/export.csv`.
+[See the CSV template and limits](docs/stage-one.md#csv).
+
 ## Run the Web Prototype
 
 Install dependencies with `python -m pip install -r requirements.txt`.
@@ -189,8 +216,8 @@ The UI also sends `X-Account-ID` to detect stale tabs after an account switch.
 Only the session determines ownership.
 
 Swagger UI at `/docs` omits this custom header by default, so its write requests
-receive HTTP 403. Use the dashboard or the API test client for writes. When adding
-a Vite frontend, proxy relative `/api` requests to FastAPI and preserve the original
+receive HTTP 403. Use the dashboard or the API test client for writes. The Vite
+dev server proxies relative `/api` requests to FastAPI and preserves the original
 Host and Origin so that the server can check they match. Different ports create
 different origins even when the scheme and hostname match.
 

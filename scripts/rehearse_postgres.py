@@ -1,0 +1,166 @@
+"""Rehearse a cutover and recovery using synthetic rows and a private local schema."""
+import argparse
+import json
+import os
+import sqlite3
+import time
+from contextlib import closing, contextmanager
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import uuid4
+
+import sqlalchemy as sa
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.schema import CreateSchema, DropSchema
+
+import database
+from main import app
+from models import Base, FoodLog, User
+from scripts.benchmark_summary import benchmark, populate
+from scripts.import_catalogue import load
+from domain.resolver import preview
+
+
+@contextmanager
+def local_schema():
+    url = os.environ["FYP_REHEARSAL_URL"]
+    schema = "fyp_" + uuid4().hex
+    admin = database.postgres_engine(url)
+    pg = database.postgres_engine(url, schema=schema)
+    with admin.begin() as conn:
+        conn.execute(CreateSchema(schema))
+    try:
+        yield pg
+    finally:
+        pg.dispose()
+        with admin.begin() as conn:
+            conn.execute(DropSchema(schema, cascade=True))
+        admin.dispose()
+
+
+def transfer(source, target):
+    meta = Base.metadata
+    counts = {}
+    with source.connect() as old, target.begin() as new:
+        meta.create_all(new)
+        for table in meta.sorted_tables:
+            rows = old.execute(sa.select(table)).mappings()
+            total = 0
+            for batch in rows.partitions(500):
+                new.execute(table.insert(), [dict(r) for r in batch])
+                total += len(batch)
+            if table.autoincrement_column is not None:
+                col = table.autoincrement_column
+                maximum = new.scalar(sa.select(sa.func.max(col)))
+                if maximum:
+                    new.execute(sa.text("SELECT setval(pg_get_serial_sequence(:name, :col), :n)"),
+                                {"name": table.name, "col": col.name, "n": maximum})
+            assert new.scalar(sa.select(sa.func.count()).select_from(table)) == total
+            counts[table.name] = total
+    return counts
+
+
+def exercise_backend(engine):
+    database.SessionLocal.configure(bind=engine)
+    with database.SessionLocal() as db:
+        initial = db.scalar(sa.select(sa.func.count()).select_from(FoodLog))
+        maximum = db.scalar(sa.select(sa.func.max(User.id)))
+        user = User(email="rollback@example.org", password_hash="fixture")
+        db.add(user)
+        db.flush()
+        assert user.id > maximum
+        db.rollback()
+        assert db.get(User, user.id) is None
+        db.add(FoodLog(user_id=99999, logged_at="2026-11-28T00:00:00", raw_text="bad owner"))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+        else:
+            raise AssertionError("An invalid owner was accepted")
+        assert db.scalar(sa.select(sa.func.count()).select_from(FoodLog)) == initial
+        lookups = {}
+        for label in ["100g oats", "100g chiken breast", "unknownxyz"]:
+            start = time.perf_counter()
+            result = preview(db, label)
+            lookups[label] = {"ms": round(1000 * (time.perf_counter() - start), 3),
+                              "candidates": [c["food_id"] for c in result["candidates"]]}
+    results = benchmark(10)
+    with TestClient(app, base_url="https://testserver",
+                    headers={"X-Requested-With": "XMLHttpRequest"}) as client:
+        client.post("/api/auth/login", json={"email": "bench@example.org",
+                                             "password": "only a synthetic test"}).raise_for_status()
+        history = client.get("/api/profile").json()["history"]
+        assert len(history) == 2
+        data = {"raw_text": "100g porridge oats", "unresolved": True, "on_date": "2026-11-28"}
+        client.post("/api/food", json=data).raise_for_status()
+        log = client.get("/api/summary?on_date=2026-11-28").json()["food_logs"]
+        added = max(log, key=lambda x: x["id"])
+        client.delete(f"/api/food/{added['id']}").raise_for_status()
+        assert client.get("/api/summary?on_date=2026-11-28").json() == results[1]["response"]
+    return {"lookups": lookups, "summary": results, "history": history}
+
+
+def snapshot(source, target):
+    with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(target)) as dst:
+        src.backup(dst)
+        assert not dst.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def rehearse(tmp, directory, off):
+    source = database.current_engine()
+    report = {}
+    populate()
+    if directory:
+        with database.SessionLocal.begin() as db:
+            report["catalogue"] = load(db, directory / "sr.zip", directory / "foundation.zip",
+                                       directory / off, 10000, directory / "branded.csv")
+    original = database.database_path()
+    snapshot(original, tmp / "backup.db")
+    try:
+        with local_schema() as target:
+            start = time.perf_counter()
+            report["rows"] = transfer(source, target)
+            report["transfer_seconds"] = time.perf_counter() - start
+            with target.connect() as conn:
+                report["postgres_version"] = conn.exec_driver_sql("SHOW server_version").scalar()
+                report["pg_bytes"] = conn.exec_driver_sql(
+                    "SELECT sum(pg_total_relation_size(oid)) FROM pg_class "
+                    "WHERE relnamespace=current_schema()::regnamespace AND relkind='r'").scalar()
+                report["pg_bytes"] = int(report["pg_bytes"])
+            report["sqlite_bytes"] = original.stat().st_size
+            report["sqlite"] = exercise_backend(source)
+            report["postgres"] = exercise_backend(target)
+            restored_path = tmp / "restored.db"
+            snapshot(tmp / "backup.db", restored_path)
+            restored = database.sqlite_engine(lambda: database._open(restored_path))
+            try:
+                report["restored"] = exercise_backend(restored)
+            finally:
+                restored.dispose()
+            reference = report["sqlite"]
+            for key in ["postgres", "restored"]:
+                assert report[key]["history"] == reference["history"]
+                for label, item in reference["lookups"].items():
+                    assert report[key]["lookups"][label]["candidates"] == item["candidates"]
+                for x, y in zip(reference["summary"], report[key]["summary"], strict=True):
+                    assert x["response"] == y["response"], (key, x["days"])
+            report["checks"] = "Full summaries, histories, lookups, IDs, rollback, FK and write/delete passed."
+    finally:
+        database.SessionLocal.configure(bind=source)
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--directory", type=Path)
+    parser.add_argument("--off", default="off.csv")
+    args = parser.parse_args()
+    with TemporaryDirectory() as root, patch.dict(database.DATABASES,
+            {"demo": Path(root) / "demo.db"}), patch.dict(os.environ, {"FYP_DB_ENV": "demo"}):
+        result = rehearse(Path(root), args.directory, args.off)
+    args.output.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(result["checks"])

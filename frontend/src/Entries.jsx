@@ -1,0 +1,170 @@
+import React, { useState } from 'react'
+import { post, request } from './api'
+
+export function FoodForm({ day, refresh }) {
+  const [text, setText] = useState('')
+  const [items, setItems] = useState(null)
+  const [index, setIndex] = useState(0)
+  const [grams, setGrams] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const payload = { raw_text: text.trim(), on_date: day }
+  const item = items?.[index]
+
+  async function review(e) {
+    e.preventDefault()
+    if (busy) return
+    if (!text.trim()) return setMessage('Enter a food name.')
+    setBusy(true)
+    setMessage('')
+    try {
+      const { entry, candidates, needs_confirmation } = await post('/food/preview', payload)
+      if (!needs_confirmation && entry.food_id != null) {
+        await persist({})
+        return
+      }
+      setItems(candidates)
+      setIndex(0)
+      setGrams(candidates[0]?.quantity_g ?? '')
+    } catch (e) { setMessage(e.message) }
+    finally { setBusy(false) }
+  }
+  async function persist(selection) {
+    await post('/food', { ...payload, ...selection })
+    setItems(null)
+    setText('')
+    setMessage(selection.unresolved ? 'Saved as unresolved.' : 'Food saved.')
+    refresh()
+  }
+  async function save(unresolved) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await persist(unresolved ? { unresolved: true } : { food_id: item.food_id, quantity_g: Number(grams) })
+    } catch (e) { setMessage(e.message) }
+    finally { setBusy(false) }
+  }
+  return <section className="card">
+    <h2>Log Food (Free Text)</h2>
+    <form onSubmit={review}>
+      <input type="text" aria-label="Food entry" value={text} maxLength="120" placeholder="e.g. 200g chicken breast"
+        disabled={busy} onChange={e => {setItems(null); setText(e.target.value); setMessage('')}} required/>
+      <button className="btn btn-primary" disabled={busy}>Add Food</button>
+    </form>
+    {items && <form className="review" onSubmit={e => { e.preventDefault(); save(false) }}>
+      {item ? <>
+        <select aria-label="Suggested foods" value={index} onChange={e => {
+          const i = Number(e.target.value)
+          setIndex(i)
+          setGrams(items[i].quantity_g)
+        }}>
+          {items.map((c,i) => <option value={i} key={c.food_id}>
+            {[c.name, c.brand, c.quantity_g + ' g (' + c.evidence.weight_source + ')'].filter(Boolean).join(' · ')}
+          </option>)}
+        </select>
+        <label>Grams <input type="number" value={grams} min=".1" max="100000" step=".1" required
+          onChange={e => setGrams(e.target.value)}/></label>
+        <button className="btn btn-primary" disabled={busy}>Confirm food</button>
+      </> : <span>No food identified.</span>}
+      <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>Keep unresolved</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => {setItems(null); setMessage('')}}>Cancel</button>
+    </form>}
+    <div role="status" className="feedback">{message}</div>
+  </section>
+}
+
+export function TrainingForm({ day, refresh }) {
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(e) {
+    e.preventDefault()
+    if (busy) return
+    const form = e.currentTarget
+    const { minutes, rpe } = form.elements
+    for (const [field, label] of [[minutes,'minutes'], [rpe,'RPE']]) {
+      if (!field.validity.valid) {
+        field.focus()
+        return setMessage('Enter ' + field.min + '–' + field.max + ' ' + label + ' in steps of ' + field.step + '.')
+      }
+    }
+    setBusy(true)
+    try {
+      const result = await post('/exercise', {on_date:day, duration_min:minutes.valueAsNumber, rpe:rpe.valueAsNumber})
+      form.reset()
+      setMessage('Session saved. Load ' + result.session_rpe + '.')
+      refresh()
+    } catch (error) { setMessage(error.message) }
+    finally { setBusy(false) }
+  }
+  return <section className="card">
+    <h2>Log Training Session (session-RPE)</h2>
+    <form onSubmit={submit} noValidate>
+      <input type="number" name="minutes" min="5" max="600" step="5" required aria-label="Minutes" placeholder="Minutes (e.g. 60)"/>
+      <input type="number" name="rpe" min="1" max="10" step=".5" required aria-label="RPE" placeholder="RPE 1–10"/>
+      <button className="btn btn-primary" disabled={busy}>Add Session</button>
+    </form>
+    <div role="status" className="feedback">{message}</div>
+  </section>
+}
+
+export function Transfers({ refresh, start, end }) {
+  const [report, setReport] = useState(null)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function run(operation) {
+    if (busy) return
+    setBusy(true)
+    setMessage('')
+    try { await operation() }
+    catch (e) { setMessage(e.message) }
+    finally { setBusy(false) }
+  }
+  function preview(file) {
+    setReport(null)
+    if (!file) return
+    run(async () => {
+      if (file.size > 1000000) throw new Error('Choose a CSV smaller than 1 MB.')
+      const csv_text = await file.text()
+      if (csv_text.length > 250000) throw new Error('Use at most 250,000 characters per file.')
+      const result = await post('/logs/csv/preview', {csv_text})
+      setReport({...result, csv_text})
+    })
+  }
+  function confirm() {
+    run(async () => {
+      const saved = await post('/logs/csv', {csv_text:report.csv_text})
+      setReport(null)
+      setMessage(`Imported ${saved.imported} ${saved.imported === 1 ? 'row' : 'rows'}.`)
+      refresh()
+    })
+  }
+  function download() {
+    run(async () => {
+      const file = await request('/logs/export.csv?start=' + start + '&end=' + end, {file:true})
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(file)
+      link.download = 'personal-logs.csv'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+    })
+  }
+  return <details className="card transfers">
+    <summary>Import or export CSV</summary>
+    <p className="meta">Import up to 500 rows and 250,000 characters. Use one unique ID per row in this order.</p>
+    <p className="meta">The export is a report of saved values. It cannot be imported as a template.</p>
+    <code>import_id,date,type,food,duration_min,rpe</code>
+    <div className="controls">
+      <input aria-label="Import CSV" type="file" accept=".csv,text/csv" disabled={busy}
+        onChange={e => {preview(e.target.files[0]); e.target.value = ''}}/>
+      <button className="btn" onClick={download} disabled={busy}>Export 28 days</button>
+    </div>
+    {report && <>
+      {report.errors.map(e => <p role="alert" key={e.line}>Line {e.line} — {e.message}</p>)}
+      <div className="rows">{report.rows.map(r => <div key={r.line}>{r.date} · {r.food || r.duration_min + ' minutes at RPE ' + r.rpe}
+        {r.unresolved && ' (unresolved)'}</div>)}</div>
+      <button disabled={busy || report.errors.length > 0} onClick={confirm} className="btn btn-primary">Import {report.rows.length} {report.rows.length === 1 ? 'row' : 'rows'}</button>
+      <button className="btn" disabled={busy} onClick={() => setReport(null)}>Cancel import</button>
+    </>}
+    <div role="status">{message}</div>
+  </details>
+}

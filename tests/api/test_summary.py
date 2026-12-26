@@ -5,7 +5,7 @@ from scripts import seed_demo
 
 
 def test_dashboard_renders_selected_date(client):
-    response = client.get("/", params={"on_date": "2026-12-20"})
+    response = client.get("/legacy", params={"on_date": "2026-12-20"})
     assert response.status_code == 200
     assert 'value="2026-12-20"' in response.text
 
@@ -27,7 +27,7 @@ def test_compact_iso_date_round_trips_through_both_logs(client, summary):
     }
     assert data["today"]["load"]["acute"] == 420
     assert result.json()["on_date"] == day
-    assert f'value="{day}"' in client.get("/", params={"on_date": compact}).text
+    assert f'value="{day}"' in client.get("/legacy", params={"on_date": compact}).text
 
 
 def test_empty_day(summary):

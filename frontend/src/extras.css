@@ -1,0 +1,14 @@
+.user.controls { justify-content: flex-end; margin-bottom: 12px; overflow-wrap: anywhere }
+.controls.demo-links button { border: 0; color: var(--muted); text-decoration: underline; background: none; padding: 2px 0; cursor: pointer }
+.notice { padding: 12px 16px; border-radius: 10px; background: var(--amber-bg); color: var(--amber) }
+.trend { margin-bottom: 16px }
+.trend .btn[aria-pressed=true] { background: var(--accent); color: white }
+.review { margin-top: 12px }
+.review select { max-width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px }
+.review input[type=number] { width: 110px }
+.transfers summary { cursor: pointer; font-weight: 600 }
+.transfers .controls, .transfers .rows { margin-block: 12px }
+.transfers input { max-width: 100% }
+.transfers .rows { max-height: 220px; overflow: auto }
+.transfers code, .transfers .rows, .feedback { overflow-wrap: anywhere }
+button:disabled { opacity: .6; cursor: default }

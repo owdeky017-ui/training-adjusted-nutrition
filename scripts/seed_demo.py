@@ -159,11 +159,11 @@ def populate(db):
 def main():
     with create_demo_session() as db:
         populate(db)
-    print("Created data/demo.db. Set FYP_DB_ENV=demo to use it.")
 
 
 if __name__ == "__main__":
     try:
         main()
+        print("Created data/demo.db. Set FYP_DB_ENV=demo to use it.")
     except FileExistsError as exc:
         raise SystemExit(str(exc)) from exc

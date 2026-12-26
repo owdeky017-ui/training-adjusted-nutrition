@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -37,13 +37,30 @@ def connect():
     return _open(path)
 
 
-def session_factory(opener):
-    # Reuse the guarded SQLite opener. Each session releases its file on close.
-    engine = create_engine("sqlite+pysqlite://", creator=opener, poolclass=NullPool)
-    return sessionmaker(bind=engine)
+def sqlite_engine(opener):
+    return create_engine("sqlite+pysqlite://", creator=opener, poolclass=NullPool)
 
 
-SessionLocal = session_factory(connect)
+def postgres_engine(url=None, *, schema=None):
+    """Explicit local opt-in. Never redirect a normal SQLite launch or a test."""
+    url = make_url(url if url is not None else os.environ["DATABASE_URL"])
+    if url.drivername == "postgresql":
+        url = url.set(drivername="postgresql+psycopg")
+    if (url.drivername != "postgresql+psycopg" or url.host not in ("localhost", "127.0.0.1", "::1")
+            or set(url.query) - {"sslmode", "connect_timeout"}):
+        raise ValueError("Use a local PostgreSQL URL with optional sslmode or connect_timeout.")
+    if schema and not schema.isidentifier():
+        raise ValueError("Invalid local schema name.")
+    options = {"options": "-csearch_path=" + schema} if schema else {}
+    return create_engine(url, connect_args=options)
+
+
+SessionLocal = sessionmaker(bind=sqlite_engine(connect))
+
+
+def current_engine():
+    with SessionLocal() as db:
+        return db.get_bind()
 
 
 @contextmanager
@@ -78,6 +95,6 @@ def create_database(mode):
 @contextmanager
 def create_demo_session():
     with staged_database("demo") as path:
-        factory = session_factory(lambda: _open(path))
+        factory = sessionmaker(bind=sqlite_engine(lambda: _open(path)))
         with factory.begin() as session:
             yield session

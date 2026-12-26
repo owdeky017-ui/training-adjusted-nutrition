@@ -1,12 +1,30 @@
 """SQLAlchemy mappings of the existing schema. Importing this module performs no DDL."""
 
-from sqlalchemy import ForeignKey, Index, REAL, Text, UniqueConstraint, text
+from sqlalchemy import Double, ForeignKey, Index, REAL, Text, UniqueConstraint, text
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class utc_timestamp(FunctionElement):
+    """Preserve the text format used by the existing SQLite migrations."""
+    type = Text()
+    inherit_cache = True
+
+
+@compiles(utc_timestamp, "sqlite")
+def _sqlite_timestamp(element, compiler, **kw):
+    return "datetime('now')"
+
+
+@compiles(utc_timestamp, "postgresql")
+def _postgres_timestamp(element, compiler, **kw):
+    return """to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')"""
 
 
 class Base(DeclarativeBase):
     # Match the existing SQLite REAL and TEXT columns, including ISO timestamps.
-    type_annotation_map = {float: REAL, str: Text}
+    type_annotation_map = {float: REAL().with_variant(Double(), "postgresql"), str: Text}
 
 
 class User(Base):
@@ -16,7 +34,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(unique=True)
     password_hash: Mapped[str]
-    created_at: Mapped[str] = mapped_column(server_default=text("(datetime('now'))"))
+    created_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
 
 
 class LoginSession(Base):
@@ -46,7 +64,7 @@ class Profile(Base):
     activity_factor: Mapped[float] = mapped_column(server_default=text("1.375"))
     goal_type: Mapped[str] = mapped_column(server_default="maintain")
     protein_g_per_kg: Mapped[float] = mapped_column(server_default=text("1.6"))
-    updated_at: Mapped[str] = mapped_column(server_default=text("(datetime('now'))"))
+    updated_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
 
 
 class ProfileHistory(Base):
@@ -109,9 +127,19 @@ class FoodLog(Base):
     protein_g: Mapped[float | None]
     carb_g: Mapped[float | None]
     fat_g: Mapped[float | None]
+    # Historical rule scores are retained only for archival compatibility.
     confidence: Mapped[float | None]
     method: Mapped[str | None]
-    created_at: Mapped[str] = mapped_column(server_default=text("(datetime('now'))"))
+    created_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
+    portion_source: Mapped[str | None]
+
+
+class ImportedRow(Base):
+    """Stable external IDs prevent a repeated file from logging the same meal twice."""
+    __tablename__ = "imported_rows"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    import_id: Mapped[str] = mapped_column(primary_key=True)
 
 
 class Exercise(Base):
@@ -152,4 +180,4 @@ class ExerciseLog(Base):
     hr_avg: Mapped[float | None]
     volume_load: Mapped[float | None]
     trimp: Mapped[float | None]
-    created_at: Mapped[str] = mapped_column(server_default=text("(datetime('now'))"))
+    created_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
