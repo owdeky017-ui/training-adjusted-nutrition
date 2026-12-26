@@ -7,7 +7,8 @@ async function shot(page, name) {
   }
 }
 async function signIn(page) {
-  await page.goto('/ui/')
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/ui\/$/)
   await page.getByLabel('Email address').fill('demo@example.org')
   await page.getByLabel('Password', { exact:true }).fill('browser fixture only')
   await page.getByRole('button', { name:'Sign in' }).click()
@@ -27,7 +28,7 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
     path: path.resolve('node_modules/chart.js/dist/chart.umd.min.js'),
     contentType: 'application/javascript'
   }))
-  await legacy.goto('/?on_date=2026-11-21')
+  await legacy.goto('/legacy?on_date=2026-11-21')
   await expect(legacy.locator('#proteinVal')).toHaveText(values[2])
   await expect(legacy.locator('#energyVal')).toHaveText(values[1])
   await expect(legacy.locator('#carbVal')).toHaveText(values[3])
@@ -40,16 +41,22 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
   await legacy.locator('form').first().getByRole('button').click()
   await expect(legacy.locator('#matches')).toBeVisible()
   await legacy.locator('#cancelFood').click()
+  await legacy.locator('#foodInput').fill('200g chicken breast')
+  await legacy.getByRole('button',{name:'Add Food'}).click()
+  await expect(legacy.locator('#foodFeedback')).toContainText('Saved')
+  await expect(legacy.getByText('88% (alias)').first()).toBeVisible()
   await legacy.close()
   await shot(page,'01-heavy-day')
   await page.getByRole('button',{name:'Carbohydrate'}).click()
   await expect(page.getByRole('img',{name:'carb trend'})).toBeVisible()
-  let release
+  let release, finish
+  const completed = new Promise(resolve => { finish = resolve })
   const pause = new Promise(resolve => { release = resolve })
   await page.route('**/api/summary?on_date=2026-11-14', async route => {
     const response = await route.fetch()
     await pause
     await route.fulfill({response}).catch(() => {})
+    finish()
   })
   const slow = page.waitForRequest('**/api/summary?on_date=2026-11-14')
   await page.getByText('Normal (Nov 14)').click()
@@ -57,6 +64,7 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
   await page.getByText('Deload (Nov 28)').click()
   await expect(page.locator('.status-bar')).toContainText('2026-11-28')
   release()
+  await completed
   await expect(page.locator('.status-bar')).toContainText('2026-11-28')
   const profile = await page.context().newPage()
   await profile.goto('/ui/#profile')
@@ -87,13 +95,19 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   await page.getByLabel('Usual activity level').selectOption('1.55')
   await page.getByText('Open dashboard').click()
   await expect(page.locator('.status-bar')).toContainText('75 kg')
+  await page.getByLabel('Food entry').fill('200g chicken breast grilled')
+  await page.getByRole('button',{name:'Add Food'}).click()
+  await expect(page.getByText('exact 95%')).toBeVisible()
+  await expect(page.getByLabel('Grams')).toHaveCount(0)
+  await page.getByLabel(/^Delete food/).click()
+  await expect(page.getByLabel(/^Delete food/)).toHaveCount(0)
   await page.getByLabel('Food entry').fill('100g chiken breast')
-  await page.getByText('Preview food').click()
+  await page.getByText('Add Food').click()
   await expect(page.getByLabel('Grams')).toHaveValue('100')
   await shot(page,'03-review-food')
   await page.getByText('Cancel',{exact:true}).click()
   await expect(page.getByText('No entries for this day.')).toHaveCount(2)
-  await page.getByText('Preview food').click()
+  await page.getByText('Add Food').click()
   await page.getByLabel('Grams').fill('200')
   await page.getByText('Confirm food').click()
   await expect(page.locator('.grid-4 .big').nth(2)).toContainText('62 /')
@@ -114,6 +128,7 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   await other.getByLabel('Weight (kg)').fill('77')
   await page.getByText('Save changes').click()
   await expect(page.getByText('Profile saved.')).toBeVisible()
+  await expect(page.getByRole('img',{name:/Weight by saved profile/})).toBeVisible()
   await page.locator('#entries summary').first().click()
   await shot(page,'04-saved-history')
   await other.getByText('Save changes').click()
@@ -135,4 +150,41 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   expect((await download).suggestedFilename()).toBe('personal-logs.csv')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await shot(page,'06-csv-retry')
+})
+
+
+test('retry a failed read and avoid a duplicate write on a double click', async ({page}) => {
+  await signIn(page)
+  await page.route('**/api/summary?on_date=2026-11-27', route => route.fulfill({
+    status:503, json:{detail:'Temporary read failure'}
+  }), {times:1})
+  await page.getByText('← Prev').click()
+  await expect(page.getByRole('alert')).toContainText('Temporary read failure')
+  await page.getByRole('button',{name:'Retry'}).click()
+  await expect(page.locator('.status-bar')).toContainText('2026-11-27')
+  await page.getByText('Next →').click()
+  await expect(page.locator('.status-bar')).toContainText('2026-11-28')
+  await page.getByText('My profile').click()
+  await expect(page.getByLabel('Weight (kg)')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('.status-bar')).toContainText('2026-11-28')
+
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  let writes = 0
+  await page.route('**/api/exercise', async route => {
+    writes++
+    await gate
+    await route.continue()
+  })
+  await page.getByLabel('Minutes').fill('35')
+  await page.getByLabel('RPE',{exact:true}).fill('5')
+  const saved = page.waitForResponse('**/api/exercise')
+  const button = page.getByText('Add Session')
+  await button.dblclick()
+  await expect(button).toBeDisabled()
+  release()
+  expect((await saved).ok()).toBe(true)
+  await expect(button).toBeEnabled()
+  expect(writes).toBe(1)
 })

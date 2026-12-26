@@ -286,7 +286,7 @@
       const p = data.profile;
       document.getElementById("statusBar").textContent =
         `Profile on ${data.today.date}: ${p.weight_kg} kg · ${p.height_cm} cm · ${p.age}y · ${p.sex} · Activity ${p.activity_factor} | ` +
-        `Food DB: ${data.food_count} items (USDA API + seed)`;
+        `Food DB: ${data.food_count} items`;
 
       const t = data.today;
       const ratioText = t.load.ratio == null ? "No baseline" : `${t.load.ratio}x`;
@@ -327,7 +327,7 @@
               <td>${r.name ? esc(r.name) : '<span class="badge b-red">unresolved</span>'}</td>
               <td>${r.quantity_g ?? "-"}</td>
               <td>${r.name ? [nutrientValue(r.kcal), nutrientValue(r.protein_g, "g"), nutrientValue(r.carb_g, "g")].join(" / ") : "-"}</td>
-              <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : "-"}</td>
+              <td>${r.confidence != null ? `${Math.round(r.confidence * 100)}% (${esc(r.method)})` : esc(r.method || "—")}</td>
               <td><button class="btn-del" onclick="deleteFood(${r.id})" title="Delete">&times;</button></td>
             </tr>`).join("")
         : '<tr><td colspan="6" class="meta">No food logged on this date.</td></tr>';
@@ -382,14 +382,15 @@
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        const { candidates } = await res.json();
+        const { entry, candidates, needs_confirmation } = await res.json();
         if (draft !== payload || picker.value !== payload.on_date) return;
+        if (!needs_confirmation && entry.food_id != null) return saveFood({});
         matches.replaceChildren(...candidates.map(c =>
           new Option([c.name, c.brand, c.quantity_g + " g (" + c.portion_source + ")"].filter(Boolean).join(" · "), c.food_id)));
         matches.onchange = () => { portion.value = candidates[matches.selectedIndex].quantity_g; };
         matches.hidden = portion.parentElement.hidden = review.querySelector("button").hidden = !candidates.length;
         if (candidates.length) matches.onchange();
-        feedback.textContent = candidates.length ? "Check the food and weight before saving." : "No match. Keep the text or cancel.";
+        feedback.textContent = candidates.length ? "Check the food and weight before saving." : "No food identified. Keep the text or cancel.";
         review.style.display = "flex";
       } catch (error) {
         if (draft === payload) feedback.textContent = error.message;

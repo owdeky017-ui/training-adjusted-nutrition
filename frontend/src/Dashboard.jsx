@@ -61,7 +61,7 @@ function Targets({ today }) {
         const d = today.deviation[key]
         return <section className="card" key={key}>
           <h2>{label} ({unit})</h2><div className="big">{d.intake} / {d.target} {unit}</div>
-          <span className={'badge ' + (d.status === 'on target' ? 'b-green' : d.status === 'under' ? 'b-red' : 'b-amber')}>
+          <span className={'badge ' + (d.status === 'on target' ? 'b-green' : d.status === 'under' ? 'b-red' : 'b-blue')}>
             {d.status} ({d.pct}%)</span>
           <div className="remaining">{d.remaining} {unit} remaining</div>
           <div className="meta">Difference {d.diff} {unit} · Fixed {today.fixed_targets[key]} {unit}</div>
@@ -87,7 +87,7 @@ function Logs({ data, refresh }) {
     <div className="grid-2">{['food','exercise'].map(type => {
       const food = type === 'food'
       const rows = data[type + '_logs']
-      const labels = food ? ['Raw text','Resolved','g','kcal / P / C','Match'] : ['Time','Min','RPE','Load']
+      const labels = food ? ['Raw text','Resolved','g','kcal / P / C','Conf.'] : ['Time','Min','RPE','Load']
       return <section key={type} className="card">
         <h2>{food ? 'Food' : 'Training'} Log (Selected Day)</h2>
         {rows.length ? <table>
@@ -117,7 +117,10 @@ function shift(day, delta) {
 }
 
 export default function Dashboard({ context }) {
-  const [day, setDay] = useState(context.default_date)
+  const [day, setDay] = useState(() => {
+    const initial = new URLSearchParams(location.search).get('on_date')
+    return /^\d{4}-\d{2}-\d{2}$/.test(initial) ? initial : context.default_date
+  })
   const [data, setData] = useState(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')

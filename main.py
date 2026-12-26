@@ -4,7 +4,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -14,9 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import delete, func, select
 
 from auth import CurrentAccount, lookup_account, router as auth_router
-from database import SessionLocal, database_path
+from database import SessionLocal, database_path, postgres_engine
 from log_csv import router as csv_router
 from models import ExerciseLog, Food, FoodLog
+from domain.dates import within_days
 from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.load import load_ratio, session_rpe, session_windows
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
@@ -30,11 +30,21 @@ DEMO_DATE = "2026-11-28"
 app = FastAPI(title="Training-Load-Driven Nutrition Prototype")
 
 
+def postgres_app():
+    """Opt into a prepared local PostgreSQL database in a dedicated server process."""
+    engine = postgres_engine()
+    with engine.connect() as conn:
+        conn.execute(select(Food.id).limit(1))
+    SessionLocal.configure(bind=engine)
+    return app
+
+
 app.include_router(auth_router)
 app.include_router(csv_router)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 web_build = BASE / "frontend" / "dist"
-if (web_build / "index.html").is_file():
+REACT_READY = (web_build / "index.html").is_file()
+if REACT_READY:
     app.mount("/ui", StaticFiles(directory=web_build, html=True), name="ui")
 
 
@@ -60,19 +70,19 @@ async def web_policy(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
-    # FastAPI validation details can include the original request body.
-    if request.url.path.startswith("/api/logs/"):
-        return JSONResponse({"detail": "Check the CSV size, text or date range."}, status_code=422)
-    if request.url.path == "/api/profile":
-        return JSONResponse({"detail": "Check your profile values and try again."}, status_code=422)
-    if request.url.path.startswith("/api/auth/"):
-        detail = "Check your email and password."
-        if request.url.path.endswith("/register"):
-            detail = "Enter a valid email and a passphrase of 15 to 128 characters."
-        elif request.url.path.endswith("/setup"):
-            detail = "Check your profile values and try again."
-        return JSONResponse({"detail": detail}, status_code=422)
-    return await request_validation_exception_handler(request, exc)
+    # Only expose recognised field names. Validation inputs, messages and
+    # context can include credentials, pasted CSV data or unexpected keys.
+    labels = {
+        "email": "email address", "password": "passphrase (15 to 128 characters)",
+        "age": "age", "sex": "sex", "height_cm": "height", "weight_kg": "weight",
+        "activity_factor": "activity level", "version": "profile version",
+        "csv_text": "CSV text (up to 250,000 characters)", "start": "start date",
+        "end": "end date", "raw_text": "food description", "quantity_g": "grams",
+        "duration_min": "minutes", "rpe": "RPE", "on_date": "date", "days": "days",
+    }
+    fields = sorted({key for error in exc.errors() for key in error["loc"] if key in labels})
+    names = ", ".join(labels[key] for key in fields) or "the submitted values"
+    return JSONResponse({"detail": f"Check {names} and try again.", "fields": fields}, status_code=422)
 
 
 def default_date():
@@ -100,7 +110,7 @@ class FoodSelection(FoodInput):
 
     @model_validator(mode="after")
     def check_selection(self):
-        if (self.food_id is None) != (self.quantity_g is None) or (self.food_id and self.unresolved):
+        if (self.food_id is None) != (self.quantity_g is None) or (self.food_id is not None and self.unresolved):
             raise ValueError("Confirm both the food and its weight, or keep it unresolved.")
         return self
 
@@ -179,13 +189,21 @@ def _day_snapshot(profile, day_str, loads, meals):
 @app.get("/register", response_class=HTMLResponse)
 def account_page(request: Request):
     if lookup_account(request):
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/legacy", status_code=303)
     return TEMPLATES.TemplateResponse(
         request, "account.html", {"mode": request.url.path.lstrip("/"), "account": None}
     )
 
 
 @app.get("/", response_class=HTMLResponse)
+def home(request: Request, on_date: str | None = None):
+    if REACT_READY:
+        query = f"?on_date={_parse_date(on_date).isoformat()}" if on_date else ""
+        return RedirectResponse("/ui/" + query, status_code=303)
+    return index(request, on_date)
+
+
+@app.get("/legacy", response_class=HTMLResponse)
 def index(request: Request, on_date: str | None = None):
     account = lookup_account(request)
     if not account:
@@ -205,7 +223,7 @@ def profile_page(request: Request):
     if not account:
         return RedirectResponse("/login", status_code=303)
     if not account.profile_ready:
-        return RedirectResponse("/", status_code=303)
+        return RedirectResponse("/legacy", status_code=303)
     return TEMPLATES.TemplateResponse(
         request, "profile.html", {"account": account, "demo": database_path().name == "demo.db"}
     )
@@ -238,6 +256,8 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
     on_date = end_day.isoformat()
     span = max(7, min(days, 60))
 
+    if end_day.toordinal() < span + 27:
+        raise HTTPException(400, "Choose a date with sufficient calendar history.")
     start_day = end_day - timedelta(days=span - 1)
     with SessionLocal() as session:
         timeline = _require_profile(load_timeline(session, user_id, start_day.isoformat()))
@@ -253,14 +273,14 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
                    FoodLog.quantity_g, FoodLog.kcal, FoodLog.protein_g, FoodLog.carb_g,
                    FoodLog.confidence, FoodLog.method)
             .outerjoin(Food)
-            .where(FoodLog.user_id == user_id, func.date(FoodLog.logged_at) == end_day)
+            .where(FoodLog.user_id == user_id, within_days(FoodLog.logged_at, end_day, end_day))
             .order_by(FoodLog.logged_at.desc(), FoodLog.id.desc())
         )
         food_rows = session.execute(food_query).mappings().all()
 
         exercise_query = (
             select(ExerciseLog.id, ExerciseLog.performed_at, ExerciseLog.duration_min, ExerciseLog.rpe)
-            .where(ExerciseLog.user_id == user_id, func.date(ExerciseLog.performed_at) == end_day)
+            .where(ExerciseLog.user_id == user_id, within_days(ExerciseLog.performed_at, end_day, end_day))
             .order_by(ExerciseLog.performed_at.desc(), ExerciseLog.id.desc())
         )
         exercise_rows = session.execute(exercise_query).mappings().all()

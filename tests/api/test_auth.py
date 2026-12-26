@@ -16,7 +16,7 @@ PROFILE = {"weight_kg": 68, "height_cm": 175, "age": 22, "sex": "male", "activit
 
 
 def test_anonymous_visitor_gets_login_and_no_private_data(browser):
-    response = browser.get("/")
+    response = browser.get("/legacy")
     assert response.url.path == "/login"
     assert 'autocomplete="current-password"' in response.text
     assert "Create account" in browser.get("/register").text
@@ -44,7 +44,7 @@ def test_registration_and_first_profile(browser, session):
     saved = session.scalar(select(LoginSession))
     assert saved.token_hash == auth._digest(browser.cookies[auth.COOKIE])
     assert saved.token_hash != browser.cookies[auth.COOKIE]
-    assert "Set your baseline" in browser.get("/").text
+    assert "Set your baseline" in browser.get("/legacy").text
     assert browser.get("/api/summary").status_code == 404
     assert browser.post("/api/auth/setup", json={**PROFILE, "weight_kg": 0}).status_code == 422
     assert browser.post("/api/auth/setup", json={**PROFILE, "weight_kg": 0.1}).status_code == 422
@@ -97,7 +97,7 @@ def test_session_rotation_revocation_and_expiry(browser, session):
     session.get(LoginSession, auth._digest(browser.cookies[auth.COOKIE])).expires_at = 0
     session.commit()
     assert browser.get("/api/auth/me").status_code == 401
-    assert browser.get("/").url.path == "/login"
+    assert browser.get("/legacy").url.path == "/login"
 
 
 def test_request_origin_and_tab_identity(client):

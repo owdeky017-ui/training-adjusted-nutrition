@@ -6,11 +6,12 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from auth import CurrentAccount
 from database import SessionLocal
+from domain.dates import within_days
 from domain.resolver import ConfirmFood, select_entry
 from models import ExerciseLog, FoodLog, ImportedRow
 
@@ -36,7 +37,8 @@ def parse_row(row, user_id, db):
     if (row["type"] != "food" or row["duration_min"] or row["rpe"]
             or not 1 <= len(row["food"]) <= 120):
         raise ValueError
-    item = select_entry(db, row["food"])
+    # CSV never offers fuzzy choices. Keep unknown text and flag exact duplicates.
+    item = select_entry(db, row["food"], fuzzy=False)
     fields = ("food_id", "quantity_g", "kcal", "protein_g", "carb_g", "fat_g", "confidence", "method")
     return FoodLog(user_id=user_id, logged_at=day + "T12:00:00", raw_text=row["food"],
                    **{key: item[key] for key in fields})
@@ -117,7 +119,7 @@ def export(account: CurrentAccount, start: date, end: date):
     with SessionLocal() as db:
         for model, column in [(FoodLog, FoodLog.logged_at), (ExerciseLog, ExerciseLog.performed_at)]:
             stmt = select(model).where(model.user_id == account.id,
-                func.date(column).between(start, end)).order_by(column, model.id)
+                within_days(column, start, end)).order_by(column, model.id)
             for log in db.scalars(stmt):
                 if isinstance(log, FoodLog):
                     label = log.raw_text

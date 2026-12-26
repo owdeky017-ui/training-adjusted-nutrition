@@ -95,6 +95,28 @@ export function Account({ signup, account }) {
   </>
 }
 
+function WeightTrend({ history }) {
+  const values = history.map(entry => entry.weight_kg)
+  const low = Math.min(...values)
+  const high = Math.max(...values)
+  const delta = Number((values.at(-1) - values[0]).toFixed(2))
+  const points = values.map((value,i) => [
+    5 + 110 * i / Math.max(1, values.length - 1),
+    high === low ? 25 : 44 - (value - low) * 38 / (high - low)
+  ])
+  return <div className="metric">
+    <div className="row">
+      <div><p>Current weight</p><span id="weightValue">{values.at(-1)}</span> kg</div>
+      {points.length > 1 && <svg id="spark" viewBox="0 0 120 50" role="img" aria-label="Weight by saved profile, oldest to newest">
+        <polyline points={points.map(p => p.join(',')).join(' ')} stroke="#98dbff" fill="none" strokeWidth="3" strokeLinejoin="round"/>
+        <circle cx={points.at(-1)[0]} cy={points.at(-1)[1]} r="4" fill="white"/>
+      </svg>}
+    </div>
+    <p>{points.length === 1 ? 'Your starting measurement' :
+      (delta > 0 ? '+' : '') + delta + ' kg since your initial profile'}</p>
+  </div>
+}
+
 export function Profile({ account }) {
   const [data, setData] = useState()
   const [message, setMessage] = useState('')
@@ -152,7 +174,7 @@ export function Profile({ account }) {
           </form>
         </section>
         <section className="card"><h2>Profile history</h2>
-          <div className="metric"><p>Current weight</p><span id="weightValue">{data.current.weight_kg}</span> kg</div>
+          <WeightTrend history={data.history}/>
           <div id="entries">{[...data.history].reverse().map((p,i) =>
             <details key={p.effective_from ?? 'initial'}>
               <summary>{p.effective_from ?? 'Initial baseline'}{i === 0 && <span className="tag">Current</span>}

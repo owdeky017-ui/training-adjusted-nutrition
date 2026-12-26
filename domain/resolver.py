@@ -24,6 +24,8 @@ NUMBER_WORDS = {
     "eight": 8.0, "nine": 9.0, "ten": 10.0, "half": 0.5,
 }
 
+# Historical heuristic weights for automatic resolutions. These are not
+# calibrated probabilities. Manual choices have no algorithmic score.
 CONFIDENCE = {
     ("exact", "explicit"): 0.95,
     ("exact", "serving"): 0.85,
@@ -77,14 +79,17 @@ def strip_portion(text):
     return count * PORTION_WORDS[unit], m.group("rest")
 
 
+SUGGESTION_CUTOFF = 78
+
+
 def _matches(session, key, fuzzy):
     if not key:
         return [], "unresolved"
-    exact = session.scalars(select(Food).where(Food.name_norm == key).order_by(Food.id).limit(3)).all()
+    exact = session.scalars(select(Food).where(Food.name_norm == key).order_by(Food.id)).all()
     if exact:
         return exact, "exact"
     aliases = session.scalars(select(Food).join(FoodAlias)
-                              .where(FoodAlias.alias_norm == key).order_by(Food.id).limit(3)).all()
+                              .where(FoodAlias.alias_norm == key).order_by(Food.id)).all()
     if aliases:
         return aliases, "alias"
     if not fuzzy or len(key) < 4:
@@ -95,7 +100,7 @@ def _matches(session, key, fuzzy):
         select(FoodAlias.food_id, FoodAlias.alias_norm))
     names = session.execute(labels.order_by("id")).all()
     ranked = process.extract(key, [name for _, name in names], scorer=fuzz.ratio,
-                             score_cutoff=78, limit=9)
+                             score_cutoff=SUGGESTION_CUTOFF, limit=9)
     ids = list(dict.fromkeys(names[index][0] for _, _, index in ranked))[:3]
     if not ids:
         return [], "unresolved"
@@ -105,7 +110,7 @@ def _matches(session, key, fuzzy):
 
 def _entry(raw_text, key, row, method, quantity, portion):
     if row is None:
-        return dict(raw_text=raw_text, matched_key=key, food_id=None, name=None,
+        return dict(raw_text=raw_text, matched_key=key, food_id=None, name=None, brand=None,
                     quantity_g=None, kcal=None, protein_g=None, carb_g=None, fat_g=None,
                     confidence=0.0, method="unresolved", portion_source=None)
     if quantity is not None:
@@ -122,16 +127,20 @@ def _entry(raw_text, key, row, method, quantity, portion):
                 brand=row.brand, quantity_g=round(grams, 1),
                 kcal=scaled(row.kcal_100g), protein_g=scaled(row.protein_100g),
                 carb_g=scaled(row.carb_100g), fat_g=scaled(row.fat_100g),
-                confidence=None if method == "suggestion" else CONFIDENCE[method, source],
+                confidence=CONFIDENCE[method, source] if method in {"exact", "alias"} else None,
                 method=method, portion_source=source)
 
 
-def preview(session, raw_text, *, fuzzy=True):
+def _parse(raw_text):
     qty, rest = parse_quantity(raw_text)
     portion = None
     if qty is None:
         portion, rest = strip_portion(rest)
-    key = norm(rest)
+    return qty, portion, norm(rest)
+
+
+def preview(session, raw_text, *, fuzzy=True):
+    qty, portion, key = _parse(raw_text)
     rows, method = _matches(session, key, fuzzy)
     candidates = [_entry(raw_text, key, row, method, qty, portion) for row in rows]
     needs_confirmation = len(rows) > 1 or method == "suggestion"
@@ -148,22 +157,33 @@ class ConfirmFood(ValueError):
     """The proposed food is ambiguous or has changed since preview."""
 
 
-def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=False):
+def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=False, *, fuzzy=True):
+    """Preserve automatic resolution and keep manual choices unscored."""
     if unresolved:
-        return _entry(raw_text, norm(raw_text), None, "unresolved", None, None)
-    options = preview(session, raw_text)
+        return _entry(raw_text, _parse(raw_text)[2], None, "unresolved", None, None)
     if food_id is None:
+        options = preview(session, raw_text, fuzzy=fuzzy)
         if options["needs_confirmation"]:
             raise ConfirmFood("Review the suggested foods before logging this entry.")
         return options["entry"]
-    if not any(item["food_id"] == food_id for item in options["candidates"]):
-        raise ConfirmFood("Food choices changed. Review the entry again.")
+
+    # A user can choose a duplicate or correct a typo. Check the selected label
+    # without fetching the catalogue again or accepting an unrelated ID.
+    _, _, key = _parse(raw_text)
     row = session.get(Food, food_id)
     if row is None:
         raise ConfirmFood("Food is no longer available.")
-    item = _entry(raw_text, options["entry"]["matched_key"], row, "suggestion", quantity_g, None)
-    item["method"] = "confirmed"
-    return item
+    direct, _ = _matches(session, key, fuzzy=False)
+    if direct:
+        relevant = any(candidate.id == food_id for candidate in direct)
+    elif fuzzy and len(key) >= 4:
+        aliases = session.scalars(select(FoodAlias.alias_norm).where(FoodAlias.food_id == food_id))
+        relevant = any(fuzz.ratio(key, label) >= SUGGESTION_CUTOFF for label in [row.name_norm, *aliases])
+    else:
+        relevant = False
+    if not relevant:
+        raise ConfirmFood("Food choices changed. Review the entry again.")
+    return _entry(raw_text, key, row, "confirmed", quantity_g, None)
 
 
 def log_food(session, user_id, raw_text, logged_at, **selection):

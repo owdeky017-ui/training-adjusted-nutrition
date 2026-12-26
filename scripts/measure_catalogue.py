@@ -10,10 +10,36 @@ from unittest.mock import patch
 from sqlalchemy import select
 
 import database
+from domain import resolver
+from log_csv import inspect_upload
 from models import FoodLog
 from scripts.evaluate_resolver import EVALUATION, add_fixtures, evaluate
 from scripts.import_catalogue import load
 from scripts.init_db import main as init_db
+
+
+def measure_csv():
+    """Preview and revalidate 500 rows. Roll back the isolated test insert."""
+    text = "import_id,date,type,food,duration_min,rpe\n" + "".join(
+        f"item-{i},2026-11-21,food,100g {label},,\n"
+        for i in range(500)
+        for label in ["chiken breast" if i % 5 == 0 else "chicken breast"]
+    )
+    timings = {}
+    with patch.object(resolver.process, "extract", wraps=resolver.process.extract) as ranking:
+        with database.SessionLocal() as db:
+            for stage in ("preview", "revalidate_and_flush"):
+                start = time.perf_counter()
+                report, records = inspect_upload(db, 1, text)
+                assert not report["errors"] and len(report["rows"]) == 500
+                if stage == "revalidate_and_flush":
+                    db.add_all(records)
+                    db.flush()
+                timings[stage] = round(1000 * (time.perf_counter() - start), 2)
+            db.rollback()
+        assert ranking.call_count == 0
+    return dict(rows=500, unresolved=sum(row["unresolved"] for row in report["rows"]),
+                ranking_calls=ranking.call_count, elapsed_ms=timings)
 
 
 def measure(directory, off_file):
@@ -46,5 +72,6 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp, patch.dict(database.DATABASES,
             {"development": Path(tmp) / "fyp.db"}), patch.dict(os.environ, {"FYP_DB_ENV": "development"}):
         result = measure(args.directory, args.off)
+        result["csv"] = measure_csv()
     args.report.write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(result["imports"], result["bytes_with_indexes"], result["expanded"]["correct"])

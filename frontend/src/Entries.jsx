@@ -18,23 +18,29 @@ export function FoodForm({ day, refresh }) {
     setBusy(true)
     setMessage('')
     try {
-      const { candidates } = await post('/food/preview', payload)
+      const { entry, candidates, needs_confirmation } = await post('/food/preview', payload)
+      if (!needs_confirmation && entry.food_id != null) {
+        await persist({})
+        return
+      }
       setItems(candidates)
       setIndex(0)
       setGrams(candidates[0]?.quantity_g ?? '')
     } catch (e) { setMessage(e.message) }
     finally { setBusy(false) }
   }
+  async function persist(selection) {
+    await post('/food', { ...payload, ...selection })
+    setItems(null)
+    setText('')
+    setMessage(selection.unresolved ? 'Saved as unresolved.' : 'Food saved.')
+    refresh()
+  }
   async function save(unresolved) {
     if (busy) return
     setBusy(true)
     try {
-      const selection = unresolved ? { unresolved: true } : { food_id: item.food_id, quantity_g: Number(grams) }
-      await post('/food', { ...payload, ...selection })
-      setItems(null)
-      setText('')
-      setMessage(unresolved ? 'Saved as unresolved.' : 'Food saved.')
-      refresh()
+      await persist(unresolved ? { unresolved: true } : { food_id: item.food_id, quantity_g: Number(grams) })
     } catch (e) { setMessage(e.message) }
     finally { setBusy(false) }
   }
@@ -43,7 +49,7 @@ export function FoodForm({ day, refresh }) {
     <form onSubmit={review}>
       <input type="text" aria-label="Food entry" value={text} maxLength="120" placeholder="e.g. 200g chicken breast"
         disabled={busy} onChange={e => {setItems(null); setText(e.target.value); setMessage('')}} required/>
-      <button className="btn btn-primary" disabled={busy}>Preview food</button>
+      <button className="btn btn-primary" disabled={busy}>Add Food</button>
     </form>
     {items && <form className="review" onSubmit={e => { e.preventDefault(); save(false) }}>
       {item ? <>
@@ -59,7 +65,7 @@ export function FoodForm({ day, refresh }) {
         <label>Grams <input type="number" value={grams} min=".1" max="100000" step=".1" required
           onChange={e => setGrams(e.target.value)}/></label>
         <button className="btn btn-primary" disabled={busy}>Confirm food</button>
-      </> : <span>No match found.</span>}
+      </> : <span>No food identified.</span>}
       <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>Keep unresolved</button>
       <button type="button" className="btn" disabled={busy} onClick={() => {setItems(null); setMessage('')}}>Cancel</button>
     </form>}
@@ -119,7 +125,7 @@ export function Transfers({ refresh, start, end }) {
     run(async () => {
       if (file.size > 1000000) throw new Error('Choose a CSV smaller than 1 MB.')
       const csv_text = await file.text()
-      if (Array.from(csv_text).length > 250000) throw new Error('Use at most 250,000 characters per file.')
+      if (csv_text.length > 250000) throw new Error('Use at most 250,000 characters per file.')
       const result = await post('/logs/csv/preview', {csv_text})
       setReport({...result, csv_text})
     })
@@ -144,7 +150,8 @@ export function Transfers({ refresh, start, end }) {
   }
   return <details className="card transfers">
     <summary>Import or export CSV</summary>
-    <p className="meta">Up to 500 rows. Use a unique ID per row and these columns in order.</p>
+    <p className="meta">Import up to 500 rows and 250,000 characters. Use one unique ID per row in this order.</p>
+    <p className="meta">The export is a report of saved values. It cannot be imported as a template.</p>
     <code>import_id,date,type,food,duration_min,rpe</code>
     <div className="controls">
       <input aria-label="Import CSV" type="file" accept=".csv,text/csv" disabled={busy}
