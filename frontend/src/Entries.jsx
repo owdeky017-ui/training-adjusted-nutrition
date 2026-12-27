@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { post, request } from './api'
+import ExercisePicker from './ExercisePicker'
 
 export function FoodForm({ day, refresh }) {
   const [text, setText] = useState('')
@@ -74,11 +75,18 @@ export function FoodForm({ day, refresh }) {
 }
 
 export function TrainingForm({ day, refresh }) {
+  const [exercise, setExercise] = useState(null)
+  const [picking, setPicking] = useState(false)
+  function choose(item) {
+    setExercise(item)
+    setPicking(false)
+    setMessage('')
+  }
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e) {
     e.preventDefault()
-    if (busy) return
+    if (busy || picking) return
     const form = e.currentTarget
     const { minutes, rpe } = form.elements
     for (const [field, label] of [[minutes,'minutes'], [rpe,'RPE']]) {
@@ -89,19 +97,24 @@ export function TrainingForm({ day, refresh }) {
     }
     setBusy(true)
     try {
-      const result = await post('/exercise', {on_date:day, duration_min:minutes.valueAsNumber, rpe:rpe.valueAsNumber})
+      const result = await post('/exercise', {
+        on_date:day, duration_min:minutes.valueAsNumber, rpe:rpe.valueAsNumber, exercise_id:exercise?.id
+      })
       form.reset()
+      setExercise(null)
       setMessage('Session saved. Load ' + result.session_rpe + '.')
       refresh()
     } catch (error) { setMessage(error.message) }
     finally { setBusy(false) }
   }
-  return <section className="card">
+  return <section className="card training-form">
     <h2>Log Training Session (session-RPE)</h2>
+    <ExercisePicker exercise={exercise} onChoose={choose} open={picking} disabled={busy}
+      onOpen={value => { setPicking(value); setMessage('') }}/>
     <form onSubmit={submit} noValidate>
       <input type="number" name="minutes" min="5" max="600" step="5" required aria-label="Minutes" placeholder="Minutes (e.g. 60)"/>
       <input type="number" name="rpe" min="1" max="10" step=".5" required aria-label="RPE" placeholder="RPE 1–10"/>
-      <button className="btn btn-primary" disabled={busy}>Add Session</button>
+      <button className="btn btn-primary" disabled={busy || picking}>Add Session</button>
     </form>
     <div role="status" className="feedback">{message}</div>
   </section>

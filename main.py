@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -15,10 +15,11 @@ from sqlalchemy import delete, func, select
 from auth import CurrentAccount, lookup_account, router as auth_router
 from database import SessionLocal, database_path, postgres_engine
 from log_csv import router as csv_router
-from models import ExerciseLog, Food, FoodLog
+from models import Exercise, ExerciseLog, Food, FoodLog
+from domain.exercises import find_exercises, logged_session
 from domain.dates import within_days
 from domain.deviation import deviation, empty_intake, intake_by_date
-from domain.load import load_ratio, session_rpe, session_windows
+from domain.load import load_ratio, session_windows
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
 from domain.resolver import ConfirmFood, food_result, log_food, preview
@@ -78,6 +79,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
         "activity_factor": "activity level", "version": "profile version",
         "csv_text": "CSV text (up to 250,000 characters)", "start": "start date",
         "end": "end date", "raw_text": "food description", "quantity_g": "grams",
+        "exercise_id": "exercise selection", "q": "search text",
         "duration_min": "minutes", "rpe": "RPE", "on_date": "date", "days": "days",
     }
     fields = sorted({key for error in exc.errors() for key in error["loc"] if key in labels})
@@ -116,7 +118,10 @@ class FoodSelection(FoodInput):
 
 
 class ExerciseInput(BaseModel):
-    """Payload for logging one session-RPE workout."""
+    """One session can optionally reference a shared catalogue exercise."""
+
+    model_config = ConfigDict(extra="forbid")
+    exercise_id: int | None = Field(default=None, gt=0, le=2_147_483_647, strict=True)
 
     duration_min: float = Field(..., gt=0, le=600)
     rpe: float = Field(..., ge=1, le=10)
@@ -279,11 +284,12 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         food_rows = session.execute(food_query).mappings().all()
 
         exercise_query = (
-            select(ExerciseLog.id, ExerciseLog.performed_at, ExerciseLog.duration_min, ExerciseLog.rpe)
+            select(ExerciseLog, Exercise)
+            .outerjoin(Exercise, ExerciseLog.exercise_id == Exercise.id)
             .where(ExerciseLog.user_id == user_id, within_days(ExerciseLog.performed_at, end_day, end_day))
             .order_by(ExerciseLog.performed_at.desc(), ExerciseLog.id.desc())
         )
-        exercise_rows = session.execute(exercise_query).mappings().all()
+        exercise_rows = session.execute(exercise_query).all()
 
         series = []
         for offset in range(span):
@@ -316,10 +322,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
             "profile": profile,
             "today": today,
             "food_logs": [food_result(r) for r in food_rows],
-            "exercise_logs": [
-                dict(r, session_rpe=session_rpe(r["rpe"], r["duration_min"]))
-                for r in exercise_rows
-            ],
+            "exercise_logs": [logged_session(log, item) for log, item in exercise_rows],
             "series": series,
             "food_count": food_count,
         }
@@ -345,21 +348,30 @@ def add_food(payload: FoodSelection, account: CurrentAccount):
         raise HTTPException(409, str(exc)) from exc
 
 
+@app.get("/api/exercises")
+def exercise_library(account: CurrentAccount, q: str = Query(default="", max_length=100)):
+    """Search the shared catalogue without exposing any training records."""
+    with SessionLocal() as session:
+        return find_exercises(session, q)
+
+
 @app.post("/api/exercise")
 def add_exercise(payload: ExerciseInput, account: CurrentAccount):
-    """Store a session-RPE training session."""
+    """Save a whole session. Selecting an exercise does not add another load."""
     day = _parse_date(payload.on_date).isoformat()
     with SessionLocal.begin() as session:
-        session.add(ExerciseLog(
+        exercise = None
+        if payload.exercise_id is not None:
+            exercise = session.get(Exercise, payload.exercise_id)
+            if exercise is None:
+                raise HTTPException(422, "Exercise unavailable. Choose another or clear the selection.")
+        log = ExerciseLog(
             user_id=account.id, performed_at=f"{day}T18:00:00",
-            duration_min=payload.duration_min, rpe=payload.rpe,
-        ))
-        return {
-            "on_date": day,
-            "duration_min": payload.duration_min,
-            "rpe": payload.rpe,
-            "session_rpe": session_rpe(payload.rpe, payload.duration_min),
-        }
+            exercise_id=payload.exercise_id, duration_min=payload.duration_min, rpe=payload.rpe,
+        )
+        session.add(log)
+        session.flush()
+        return dict(logged_session(log, exercise), on_date=day)
 
 
 @app.delete("/api/food/{log_id}")

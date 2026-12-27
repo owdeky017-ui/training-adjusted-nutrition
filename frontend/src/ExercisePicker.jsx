@@ -1,0 +1,72 @@
+import React, { useEffect, useState } from 'react'
+import { request } from './api'
+
+function title(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+export function ExerciseDetails({ exercise }) {
+  const equipment = exercise.equipment === 'none' ? 'No equipment' :
+    exercise.equipment ? title(exercise.equipment) : 'Equipment unavailable'
+  const muscles = exercise.primary_muscles.map(title).join(', ') || 'Muscles unavailable'
+  const met = exercise.met == null ? 'MET unavailable' : exercise.met + ' MET'
+  return <span className="exercise-details">
+    <strong>{exercise.name}</strong>
+    <span>{equipment} · {muscles} · {met}</span>
+  </span>
+}
+
+export default function ExercisePicker({ exercise, onChoose, open, onOpen, disabled }) {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState(null)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const timer = setTimeout(async () => {
+      try {
+        const items = await request('/exercises?q=' + encodeURIComponent(query.trim()), {signal})
+        if (!signal.aborted) setResults(items)
+      } catch (e) {
+        if (!signal.aborted) setError(e.message)
+      }
+    }, query ? 180 : 0)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [open, query, retry])
+
+  function search(text) {
+    setResults(null)
+    setError('')
+    setQuery(text)
+  }
+
+  return <div className="exercise-picker">
+    <div className="exercise-toolbar">
+      <span>Exercise <span className="optional">(optional)</span></span>
+      {!open && <button type="button" className="exercise-link" disabled={disabled}
+        onClick={() => { search(''); onOpen(true) }}>{exercise ? 'Change exercise' : 'Browse exercises'}</button>}
+      {open && <button type="button" className="exercise-link" onClick={() => onOpen(false)}>Cancel</button>}
+    </div>
+    {open ? <>
+      <input type="search" autoFocus aria-label="Search exercises" maxLength={100}
+        placeholder="Search by name, equipment or muscle" value={query}
+        onKeyDown={e => { if (e.key === 'Escape') onOpen(false) }}
+        onChange={e => search(e.target.value)}/>
+      {error ? <div role="alert">{error} <button type="button" className="exercise-link"
+        onClick={() => { setError(''); setRetry(n => n+1) }}>Retry search</button></div>
+        : results == null ? <p role="status">Searching…</p>
+        : results.length === 0 ? <p role="status">No exercises found. Try another term or cancel to continue.</p>
+        : <div className="exercise-results" role="group" aria-label="Exercise results">
+          {results.map(item => <button key={item.id} type="button" onClick={() => onChoose(item)}>
+            <ExerciseDetails exercise={item}/>
+          </button>)}
+        </div>}
+    </> : exercise ? <div className="exercise-choice">
+      <ExerciseDetails exercise={exercise}/>
+      <button type="button" className="exercise-link" disabled={disabled} onClick={() => onChoose(null)}>Clear</button>
+    </div> : <div className="meta">Leave blank to log a general session.</div>}
+  </div>
+}

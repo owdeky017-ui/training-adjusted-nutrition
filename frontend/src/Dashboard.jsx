@@ -3,6 +3,7 @@ import Chart from 'chart.js/auto'
 import { request, signOut } from './api'
 import { FoodForm, TrainingForm, Transfers } from './Entries'
 import dashboardCss from '../../static/index.css?inline'
+import { ExerciseDetails } from './ExercisePicker'
 import './extras.css'
 
 const nutrients = [
@@ -113,15 +114,20 @@ function Logs({ data, refresh }) {
       </section>
       <section className="card">
         <h2>Training Log (Selected Day)</h2>
-        {data.exercise_logs.length ? <table>
-          <thead><tr><th>Time</th><th>Min</th><th>RPE</th><th>Load</th><th/></tr></thead>
-          <tbody>{data.exercise_logs.map(row => <tr key={row.id}>
-            <td>{row.performed_at.slice(11,16)}</td><td>{row.duration_min}</td>
-            <td>{row.rpe}</td><td>{row.session_rpe ?? '–'}</td>
-            <td><button className="btn-del" aria-label={'Delete exercise ' + row.id} disabled={busy}
-              onClick={() => remove('/exercise/' + row.id)}>×</button></td>
-          </tr>)}</tbody>
-        </table> : <p className="meta">No entries for this day.</p>}
+        {data.exercise_logs.length ? <ul className="training-records">
+          {data.exercise_logs.map(row => <li className="training-record" key={row.id}>
+            <div className="exercise-row">
+              {row.exercise ? <ExerciseDetails exercise={row.exercise}/> : <strong>General session</strong>}
+              <button className="btn-del" aria-label={'Delete exercise ' + row.id} disabled={busy}
+                onClick={() => remove('/exercise/' + row.id)}>×</button>
+            </div>
+            <div className="session-values">
+              <span>{row.performed_at.slice(11,16)}</span>
+              <span>{row.duration_min ?? '–'} min</span><span>RPE {row.rpe ?? '–'}</span>
+              <strong>Load {row.session_rpe ?? '–'}</strong>
+            </div>
+          </li>)}
+        </ul> : <p className="meta">No entries for this day.</p>}
       </section>
     </div>
   </>
@@ -134,13 +140,20 @@ function shift(day, delta) {
 }
 
 export default function Dashboard({ context }) {
-  const [day, setDay] = useState(() => {
+  const [day, setSelectedDay] = useState(() => {
     const initial = new URLSearchParams(location.search).get('on_date')
     return /^\d{4}-\d{2}-\d{2}$/.test(initial) ? initial : context.default_date
   })
   const [data, setData] = useState(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
+  function setDay(value) {
+    // Keep a manually selected training day when the dashboard is reopened.
+    const url = new URL(location.href)
+    url.searchParams.set('on_date', value)
+    history.replaceState(history.state, '', url)
+    setSelectedDay(value)
+  }
   function refresh() { setRevision(n => n+1) }
   useEffect(() => {
     window.addEventListener('profile-updated', refresh)
