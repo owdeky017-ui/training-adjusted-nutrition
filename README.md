@@ -29,7 +29,8 @@ Nutrition targets that move with training load.
 `models.py` maps the seven original tables in `data/schema.sql`, the
 session table `login_sessions` from revision `0002`, `profile_history` from
 `0003` and `imported_rows` from `0004`. Revision `0005` adds `portion_source` to
-`food_log`. Back up existing files and upgrade each to head before launching.
+`food_log`. Revision `0006` adds session type and source to `exercise_log`.
+Back up existing files and upgrade each to head before launching.
 Opening the app requires an existing
 database. Importing the models never creates tables or migrates data.
 Setup applies Alembic revisions to a private file before seeding it. SQLite
@@ -81,7 +82,7 @@ Open `/ui/`, choose a day and select **Browse exercises**. Search for
 `barbell`, pick **Barbell Squat**, enter 30 minutes at RPE 6 and save.
 Reload the page and check **Training Log** for the selected day. The new
 session adds 180 units. Deleting its row leaves the shared exercise available.
-Leave the selection blank to log a **General session**.
+The exercise is optional for every session type.
 
 - `GET /api/exercises?q=barbell` requires a signed-in account. It searches
   names, equipment and primary muscles. Each of the first five words must
@@ -95,15 +96,30 @@ Leave the selection blank to log a **General session**.
   The server resolves the account from the session and rejects an unknown
   exercise with HTTP 422. It assigns 18:00 as the existing placeholder time.
 - `GET /api/summary?on_date=2026-12-17` includes catalogue details under
-  `exercise` for linked rows. Unlinked rows keep their previous shape.
+  `exercise` for linked rows. Unlinked rows omit the exercise details.
   `DELETE /api/exercise/{log_id}` takes the owner's **log ID**.
 
 Both seed scripts validate non-null `primary_muscles` values as JSON arrays
 of strings before publishing the database. Future imports must do the same.
-The existing nullable foreign key needs no new migration. MET is descriptive
+The link uses the existing nullable foreign key. MET is descriptive
 and may be unavailable. Load still counts duration × RPE once per session.
 The legacy form and CSV format continue to support general sessions. Multi-exercise
 sessions, set tracking and live heart-rate entry are outside this step.
+
+### Stage 2.2 · Record a whole training session
+
+Choose a session type in the React form (general, strength, running, cycling,
+basketball or other). Minutes and perceived effort apply to the entire session.
+An optional exercise describes that session. Adding its reference contributes
+no extra load. For example, basketball for 60 minutes at RPE 7 and strength
+for 30 minutes at RPE 6 add 420 + 180 units on the selected day.
+
+`POST /api/exercise` accepts `session_type` and defaults to `general` for older
+clients. The server assigns the source. API and web entries are `manual`,
+six-column CSV imports are general sessions with source `csv`, and newly seeded
+sample entries use `demo`. CSV reports include both fields. Revision `0006`
+preserves historical rows with unknown type and source. The UI displays the
+recorded calendar date and labels missing metadata explicitly.
 
 ## Remaining nutrients
 

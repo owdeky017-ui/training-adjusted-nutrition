@@ -309,8 +309,10 @@ test('find an exercise, reload two sessions and delete only the linked log', asy
     await page.getByLabel('RPE',{exact:true}).fill(rpe)
     await add.click()
   }
+  await form.getByLabel('Session type').selectOption('basketball')
   await fill('60','7')
-  await expect(log).toContainText('General session')
+  await expect(log).toContainText('Basketball')
+  await expect(log).toContainText('Manual entry')
   await expect(page.getByText(/Acute 420/)).toBeVisible()
   await page.getByText('Browse exercises').click()
   const search = page.getByLabel('Search exercises')
@@ -333,11 +335,15 @@ test('find an exercise, reload two sessions and delete only the linked log', asy
   await expect(form).toContainText('Barbell Squat')
   await page.getByLabel('Minutes').fill('30')
   await page.getByLabel('RPE',{exact:true}).fill('6')
+  await form.getByLabel('Session type').selectOption('strength')
   await capture(form,'02-selected')
   await add.click()
   await expect(page.getByText(/Acute 600/)).toBeVisible()
   await page.reload()
   const linked = log.locator('.training-record').filter({hasText:'Barbell Squat'})
+  await expect(linked).toContainText('Strength')
+  await expect(linked).toContainText('Manual entry')
+  await expect(linked).toContainText('2026-12-17')
   await expect(linked).toContainText('Load 180')
   await expect(log).toContainText('Load 420')
   await expect(log.locator('.training-record')).toHaveCount(2)
@@ -356,6 +362,28 @@ test('find an exercise, reload two sessions and delete only the linked log', asy
   await expect(page.getByRole('button',{name:/Barbell Squat/})).toBeVisible()
   await search.press('Escape')
   await expect(add).toBeEnabled()
+})
+
+test('CSV sessions show their source and count once after reload', async ({page}) => {
+  await signIn(page)
+  const day = '2026-12-09'
+  await page.getByLabel('Dashboard date').fill(day)
+  await expect(page.locator('.status-bar')).toContainText(day)
+  await page.getByText('Import or export CSV').click()
+  const csv = Buffer.from('import_id,date,type,food,duration_min,rpe\ntraining-1,' + day + ',exercise,,25,4\n')
+  await page.getByLabel('Import CSV').setInputFiles({name:'training.csv', mimeType:'text/csv', buffer:csv})
+  await page.getByText('Import 1 row').click()
+  await expect(page.getByText('Imported 1 row.')).toBeVisible()
+  await page.reload()
+  const record = page.locator('.training-record')
+  await expect(record).toHaveCount(1)
+  await expect(record).toContainText('CSV import')
+  await expect(record).toContainText('General session')
+  await expect(record).toContainText('Load 100')
+  await expect(page.getByText(/Acute 100/)).toBeVisible()
+  if (process.env.LIBRARY_EVIDENCE_DIR) {
+    await record.screenshot({path:path.join(process.env.LIBRARY_EVIDENCE_DIR, '06-csv.png')})
+  }
 })
 
 test('combine exercise terms without reloading on spaces or selecting stale rows', async ({page}) => {

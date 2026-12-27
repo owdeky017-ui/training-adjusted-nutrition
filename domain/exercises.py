@@ -45,9 +45,10 @@ def find_exercises(session, query):
 
 
 def logged_session(log, exercise):
-    """Preserve the original response shape for unlinked and historical records."""
+    """Return one whole session and its optional catalogue reference."""
     result = {
         "id": log.id, "performed_at": log.performed_at,
+        "session_type": log.session_type, "source": log.source,
         "duration_min": log.duration_min, "rpe": log.rpe,
         "session_rpe": session_rpe(log.rpe, log.duration_min),
     }

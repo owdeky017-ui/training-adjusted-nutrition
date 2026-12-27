@@ -139,7 +139,7 @@ def populate(db):
         if session is not None:
             rpe, mins = session
             db.add(ExerciseLog(user_id=user.id, performed_at=f"{day_str}T18:00:00",
-                               duration_min=mins, rpe=rpe))
+                               duration_min=mins, rpe=rpe, session_type="general", source="demo"))
 
         if offset >= 14:
             if offset < 28:

@@ -33,7 +33,8 @@ def parse_row(row, user_id, db):
     day = date.fromisoformat(row["date"]).isoformat()
     if row["type"] == "exercise" and not row["food"]:
         values = Training(duration_min=row["duration_min"], rpe=row["rpe"])
-        return ExerciseLog(user_id=user_id, performed_at=day + "T18:00:00", **values.model_dump())
+        return ExerciseLog(user_id=user_id, performed_at=day + "T18:00:00",
+                           session_type="general", source="csv", **values.model_dump())
     if (row["type"] != "food" or row["duration_min"] or row["rpe"]
             or not 1 <= len(row["food"]) <= 120):
         raise ValueError
@@ -115,7 +116,7 @@ def export(account: CurrentAccount, start: date, end: date):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
     writer.writerow(["date", "type", "food", "grams", "kcal", "protein_g", "carb_g",
-                     "duration_min", "rpe"])
+                     "duration_min", "rpe", "session_type", "source"])
     with SessionLocal() as db:
         for model, column in [(FoodLog, FoodLog.logged_at), (ExerciseLog, ExerciseLog.performed_at)]:
             stmt = select(model).where(model.user_id == account.id,
@@ -126,9 +127,9 @@ def export(account: CurrentAccount, start: date, end: date):
                     if label.lstrip().startswith(("=", "+", "-", "@")):
                         label = "'" + label
                     writer.writerow([log.logged_at[:10], "food", label, log.quantity_g,
-                                     log.kcal, log.protein_g, log.carb_g, "", ""])
+                                     log.kcal, log.protein_g, log.carb_g, "", "", "", ""])
                 else:
                     writer.writerow([log.performed_at[:10], "exercise", "", "", "", "", "",
-                                     log.duration_min, log.rpe])
+                                     log.duration_min, log.rpe, log.session_type, log.source])
     return Response(stream.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="personal-logs.csv"'})

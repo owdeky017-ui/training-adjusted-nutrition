@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -80,6 +81,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
         "csv_text": "CSV text (up to 250,000 characters)", "start": "start date",
         "end": "end date", "raw_text": "food description", "quantity_g": "grams",
         "food_id": "food selection", "exercise_id": "exercise selection", "q": "search text",
+        "session_type": "session type",
         "duration_min": "minutes", "rpe": "RPE", "on_date": "date", "days": "days",
     }
     fields = sorted({key for error in exc.errors() for key in error["loc"] if key in labels})
@@ -121,6 +123,7 @@ class ExerciseInput(BaseModel):
     """One session can optionally reference a shared catalogue exercise."""
 
     model_config = ConfigDict(extra="forbid")
+    session_type: Literal["general", "strength", "running", "cycling", "basketball", "other"] = "general"
     exercise_id: int | None = Field(default=None, gt=0, le=2_147_483_647, strict=True)
 
     duration_min: float = Field(..., gt=0, le=600)
@@ -368,6 +371,7 @@ def add_exercise(payload: ExerciseInput, account: CurrentAccount):
                 raise HTTPException(422, "Exercise unavailable. Choose another or clear the selection.")
         log = ExerciseLog(
             user_id=account.id, performed_at=f"{day}T18:00:00",
+            session_type=payload.session_type, source="manual",
             exercise_id=payload.exercise_id, duration_min=payload.duration_min, rpe=payload.rpe,
         )
         session.add(log)
