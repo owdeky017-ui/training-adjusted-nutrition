@@ -8,6 +8,9 @@ from domain.deviation import TARGET_NUTRIENTS
 from models import Food, FoodAlias, FoodLog
 
 
+MIN_GRAMS, MAX_GRAMS = 0.1, 100_000
+WEIGHT_GUIDANCE = f"Enter a weight from {MIN_GRAMS} to {MAX_GRAMS:,} g."
+
 GENERIC_GRAMS = {
     "slice": 38, "bowl": 250, "cup": 240, "glass": 250, "piece": 100,
     "handful": 30, "scoop": 30, "tbsp": 15, "tsp": 5,
@@ -64,6 +67,7 @@ def food_result(record):
     # The deprecated response field stays null for clients that expect it.
     return dict(record, confidence=None, evidence=describe_food(record))
 
+_WEIGHT_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(kg|grams?|g)\s+(.+)$", re.I)
 _PORTION_RE = re.compile(
     r"(?P<num>\d+(?:\.\d+)?|[a-z]+)\s+(?:a\s+)?(?P<unit>[a-z]+)(?:\s+(?:of\s+)?(?P<rest>.+))?",
     re.I,
@@ -77,12 +81,14 @@ def norm(text):
 
 
 def parse_quantity(text):
-    m = re.match(r"^\s*(\d+(?:\.\d+)?)\s*(kg|g|grams?)\s+(.+)$", text, re.I)
+    m = _WEIGHT_RE.match(text)
     if not m:
         return None, text
     value = float(m.group(1))
     if m.group(2).lower() == "kg":
         value = value * 1000
+    if not MIN_GRAMS <= value <= MAX_GRAMS:
+        return None, text
     return value, m.group(3)
 
 
@@ -95,7 +101,7 @@ def _measure(text):
     count = NUMBER_WORDS.get(number) if number.isalpha() else float(number)
     unit = m["unit"].lower()
     unit = UNIT_ALIASES.get(unit, unit)
-    if not count or (unit not in GENERIC_GRAMS and unit not in LABEL_ONLY_UNITS):
+    if count is None or (unit not in GENERIC_GRAMS and unit not in LABEL_ONLY_UNITS):
         return None
     return count, unit, m["rest"]
 
@@ -105,7 +111,7 @@ def _portion_weight(row, portion):
     serving = _measure(row.serving_label or "")
     if serving and row.serving_g and row.serving_g > 0:
         reference_count, reference_unit, rest = serving
-        if reference_unit == unit and not rest:
+        if reference_count > 0 and reference_unit == unit and not rest:
             return count * row.serving_g / reference_count, "food_portion"
     if unit in GENERIC_GRAMS:
         return count * GENERIC_GRAMS[unit], "portion"
@@ -180,7 +186,10 @@ def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None
     else:
         grams, source = 100.0, "fallback"
 
-    if reviewed_grams is not None and reviewed_grams != round(grams, 1):
+    # Apply the same limits to portions and catalogue defaults before rounding.
+    if not MIN_GRAMS <= grams <= MAX_GRAMS:
+        return None
+    if reviewed_grams is not None and round(reviewed_grams, 1) != round(grams, 1):
         grams, source = reviewed_grams, "manual"
 
     def scaled(value):
@@ -199,6 +208,9 @@ def _parse(raw_text):
     qty, rest = parse_quantity(raw_text)
     portion = None
     if qty is None:
+        # Never turn an invalid explicit weight into a fuzzy or default serving.
+        if _WEIGHT_RE.match(rest):
+            return None, None, None
         measure = _measure(rest)
         if measure and measure[2]:
             count, unit, rest = measure
@@ -215,7 +227,14 @@ def preview(session, raw_text, *, fuzzy=True):
     needs_confirmation = bool(candidates) and (len(rows) > 1 or method == "suggestion")
     unknown = _entry(raw_text, key, None, "unresolved", None, None)
     entry = candidates[0] if candidates and not needs_confirmation else unknown
-    return dict(entry=entry, candidates=candidates, needs_confirmation=needs_confirmation)
+    result = dict(entry=entry, candidates=candidates, needs_confirmation=needs_confirmation)
+    if key is None:
+        result["notice"] = WEIGHT_GUIDANCE
+    elif rows and not candidates:
+        result["notice"] = "No usable weight for this portion. " + WEIGHT_GUIDANCE
+    elif portion and not rows:
+        result["notice"] = "Try a more specific food name with a weight in grams."
+    return result
 
 
 def resolve(session, raw_text):
@@ -239,6 +258,8 @@ def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=Fa
     # A user can choose a duplicate or correct a typo. Check the selected label
     # without fetching the catalogue again or accepting an unrelated ID.
     qty, portion, key = _parse(raw_text)
+    if key is None:
+        raise ConfirmFood(WEIGHT_GUIDANCE)
     row = session.get(Food, food_id)
     if row is None:
         raise ConfirmFood("Food is no longer available.")

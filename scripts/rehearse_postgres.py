@@ -108,6 +108,10 @@ def exercise_backend(engine):
                        for item in candidates)
         invalid = {"raw_text": "100g porridge oats", "food_id": 2_147_483_648, "quantity_g": 100}
         assert client.post("/api/food", json=invalid).status_code == 422
+        for raw in ("0g oats", "100.0001 kg oats", "2 cans of oats"):
+            result = client.post("/api/food/preview", json={"raw_text": raw}).json()
+            assert result["entry"]["method"] == "unresolved" and result["entry"]["quantity_g"] is None
+            assert result["candidates"] == []
         exercise, = client.get("/api/exercises", params={"q": "barbell glutes"}).json()
         assert exercise["name"] == "Barbell Squat"
         workout = client.post("/api/exercise", json={

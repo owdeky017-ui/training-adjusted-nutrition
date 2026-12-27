@@ -379,7 +379,7 @@
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        const { entry, candidates, needs_confirmation } = await res.json();
+        const { entry, candidates, needs_confirmation, notice } = await res.json();
         if (draft !== payload || picker.value !== payload.on_date) return;
         if (!needs_confirmation && entry.food_id != null) return saveFood({});
         matches.replaceChildren(...candidates.map(c =>
@@ -387,7 +387,8 @@
         matches.onchange = () => { portion.value = candidates[matches.selectedIndex].quantity_g; };
         matches.hidden = portion.parentElement.hidden = review.querySelector("button").hidden = !candidates.length;
         if (candidates.length) matches.onchange();
-        feedback.textContent = candidates.length ? "Check the food and weight before saving." : "No food identified. Keep the text or cancel.";
+        feedback.textContent = candidates.length ? "Check the food and weight before saving."
+          : notice || "No food identified. Keep the text or cancel.";
         review.style.display = "flex";
       } catch (error) {
         if (draft === payload) feedback.textContent = error.message;

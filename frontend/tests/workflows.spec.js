@@ -44,6 +44,10 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
   await legacy.waitForFunction(() => window.Chart?.getChart('trendChart')?.width > 0)
   await legacy.evaluate(() => window.Chart.getChart('trendChart').update('none'))
   await shot(legacy,'07-jinja-heavy-day')
+  await legacy.locator('#foodInput').fill('1 can of oats')
+  await legacy.getByRole('button',{name:'Add Food'}).click()
+  await expect(legacy.locator('#foodFeedback')).toContainText('No usable weight for this portion')
+  await legacy.locator('#cancelFood').click()
   await legacy.locator('#foodInput').fill('100g chiken breast')
   await legacy.locator('form').first().getByRole('button').click()
   await expect(legacy.locator('#matches')).toBeVisible()
@@ -217,6 +221,38 @@ test('one bowl and one cup use the selected food reference and survive reload', 
   await page.setViewportSize({width:390,height:844})
   await foodShot(records.filter({hasText:'1 cup of broccoli'}), '12-broccoli')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('invalid weight, missing portion and unknown name give distinct guidance', async ({page}) => {
+  await page.setViewportSize({width:390,height:844})
+  await signIn(page)
+  await page.getByLabel('Dashboard date').fill('2026-12-23')
+  await expect(page.locator('.status-bar')).toContainText('2026-12-23')
+  const input = page.getByLabel('Food entry')
+  const add = page.getByRole('button',{name:'Add Food'})
+  const form = page.locator('section').filter({has:input})
+  for (const [text, message, filename] of [
+    ['0g oats', 'Enter a weight from 0.1 to 100,000 g.', '01-out-of-range'],
+    ['1 can of oats', 'No usable weight for this portion.', '02-no-portion'],
+    ['1 can of zzunlistedxyz', 'Try a more specific food name', '04-no-name-for-portion'],
+    ['zzunlistedxyz', 'No food identified.', '03-unknown']
+  ]) {
+    await input.fill(text)
+    await add.click()
+    await expect(form.locator('.review')).toContainText(message)
+    await expect(form.getByText('Keep unresolved')).toBeVisible()
+    await expect(form.getByLabel('Grams')).toHaveCount(0)
+    await expect(page.locator('.food-record')).toHaveCount(0)
+    if (process.env.WEIGHT_EVIDENCE_DIR) {
+      await form.screenshot({path:path.join(process.env.WEIGHT_EVIDENCE_DIR, filename + '.png')})
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await form.getByText('Cancel').click()
+  }
+  await input.fill('40g oats')
+  await add.click()
+  await expect(page.locator('.food-record')).toContainText('Entered weight')
+  await expect(page.locator('.food-title')).toContainText('40 g')
 })
 
 test('retry a failed read and avoid a duplicate write on a double click', async ({page}) => {

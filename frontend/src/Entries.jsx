@@ -4,12 +4,13 @@ import ExercisePicker from './ExercisePicker'
 
 export function FoodForm({ day, refresh }) {
   const [text, setText] = useState('')
-  const [items, setItems] = useState(null)
+  const [preview, setPreview] = useState(null)
   const [index, setIndex] = useState(0)
   const [grams, setGrams] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const payload = { raw_text: text.trim(), on_date: day }
+  const items = preview?.candidates
   const item = items?.[index]
 
   async function review(e) {
@@ -19,20 +20,20 @@ export function FoodForm({ day, refresh }) {
     setBusy(true)
     setMessage('')
     try {
-      const { entry, candidates, needs_confirmation } = await post('/food/preview', payload)
-      if (!needs_confirmation && entry.food_id != null) {
+      const result = await post('/food/preview', payload)
+      if (!result.needs_confirmation && result.entry.food_id != null) {
         await persist({})
         return
       }
-      setItems(candidates)
+      setPreview(result)
       setIndex(0)
-      setGrams(candidates[0]?.quantity_g ?? '')
+      setGrams(result.candidates[0]?.quantity_g ?? '')
     } catch (e) { setMessage(e.message) }
     finally { setBusy(false) }
   }
   async function persist(selection) {
     await post('/food', { ...payload, ...selection })
-    setItems(null)
+    setPreview(null)
     setText('')
     setMessage(selection.unresolved ? 'Saved as unresolved.' : 'Food saved.')
     refresh()
@@ -49,7 +50,7 @@ export function FoodForm({ day, refresh }) {
     <h2>Log Food (Free Text)</h2>
     <form onSubmit={review}>
       <input type="text" aria-label="Food entry" value={text} maxLength="120" placeholder="e.g. 200g chicken breast"
-        disabled={busy} onChange={e => {setItems(null); setText(e.target.value); setMessage('')}} required/>
+        disabled={busy} onChange={e => {setPreview(null); setText(e.target.value); setMessage('')}} required/>
       <button className="btn btn-primary" disabled={busy}>Add Food</button>
     </form>
     {items && <form className="review" onSubmit={e => { e.preventDefault(); save(false) }}>
@@ -66,9 +67,9 @@ export function FoodForm({ day, refresh }) {
         <label>Grams <input type="number" value={grams} min=".1" max="100000" step=".1" required
           onChange={e => setGrams(e.target.value)}/></label>
         <button className="btn btn-primary" disabled={busy}>Confirm food</button>
-      </> : <span>No food identified.</span>}
+      </> : <span role="status">{preview.notice || 'No food identified.'}</span>}
       <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>Keep unresolved</button>
-      <button type="button" className="btn" disabled={busy} onClick={() => {setItems(null); setMessage('')}}>Cancel</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => {setPreview(null); setMessage('')}}>Cancel</button>
     </form>}
     <div role="status" className="feedback">{message}</div>
   </section>

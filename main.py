@@ -22,7 +22,7 @@ from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.load import load_ratio, session_windows
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
-from domain.resolver import ConfirmFood, food_result, log_food, preview
+from domain.resolver import MAX_GRAMS, MIN_GRAMS, ConfirmFood, food_result, log_food, preview
 
 BASE = Path(__file__).resolve().parent
 TEMPLATES = Jinja2Templates(directory=str(BASE / "templates"))
@@ -107,7 +107,7 @@ class FoodInput(BaseModel):
 
 class FoodSelection(FoodInput):
     food_id: int | None = Field(default=None, gt=0, le=2_147_483_647)
-    quantity_g: float | None = Field(default=None, ge=0.1, le=100000)
+    quantity_g: float | None = Field(default=None, ge=MIN_GRAMS, le=MAX_GRAMS)
     unresolved: bool = False
 
     @model_validator(mode="after")

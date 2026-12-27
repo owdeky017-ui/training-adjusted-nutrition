@@ -90,9 +90,34 @@ def test_unsupported_container_cannot_be_confirmed_as_a_default(client, summary)
     data = {"raw_text": "2 cans of oats", "on_date": DAY}
     preview = client.post("/api/food/preview", json=data).json()
     assert preview["candidates"] == [] and preview["entry"]["method"] == "unresolved"
+    assert "portion" in preview["notice"]
     response = client.post("/api/food", json={**data, "food_id": 3, "quantity_g": 40})
     assert response.status_code == 409
     assert summary()["food_logs"] == []
+
+
+def test_invalid_weight_stays_unresolved_in_direct_and_csv_writes(client, summary):
+    payload = {"raw_text": "0g chicken breast grilled", "on_date": DAY}
+    assert client.post("/api/food", json={**payload, "food_id": 1, "quantity_g": 100}).status_code == 409
+    assert summary()["food_logs"] == []
+    client.post("/api/food", json=payload).raise_for_status()
+    text = "import_id,date,type,food,duration_min,rpe\na1,2026-12-20,food,101 kg oats,,\n"
+    client.post("/api/logs/csv", json={"csv_text": text}).raise_for_status()
+    data = summary()
+    assert data["today"]["incomplete_food_count"] == 2
+    assert {row["raw_text"] for row in data["food_logs"]} == {payload["raw_text"], "101 kg oats"}
+    for row in data["food_logs"]:
+        assert row["method"] == "unresolved" and row["quantity_g"] is None and row["kcal"] is None
+
+
+@pytest.mark.parametrize("grams,source,saved_grams", [
+    (40.04, "serving", 40), (39.96, "serving", 40), (40.06, "manual", 40.1),
+])
+def test_confirmation_compares_both_weights_at_display_precision(client, summary, grams, source, saved_grams):
+    data = {"raw_text": "oats", "on_date": DAY, "food_id": 3, "quantity_g": grams}
+    client.post("/api/food", json=data).raise_for_status()
+    saved, = summary()["food_logs"]
+    assert (saved["portion_source"], saved["quantity_g"]) == (source, saved_grams)
 
 
 def test_confirmation_does_not_turn_estimated_grams_into_a_measurement(client, summary):

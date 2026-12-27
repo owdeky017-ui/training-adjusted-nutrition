@@ -82,6 +82,21 @@ count divided by the reference count. In the demo, two bowls of rice use
 cup estimate. Units such as cans require a matching label. Without a usable
 weight, the entry can be kept as unresolved. Explicit weights take precedence.
 
+The accepted range is 0.1 to 100,000 g inclusive after converting kilograms
+or portions, before rounding. Invalid explicit weights cannot trigger a
+default serving or fuzzy suggestion. A direct unselected write or a CSV row
+keeps the original text unresolved with empty quantities and nutrients. The
+dashboard preview offers correction, cancellation or keeping the text.
+The confirmation form still rejects an out-of-range numeric field with 422.
+The weight source changes to edited only when the two weights differ at
+one decimal place.
+
+An optional preview `notice` distinguishes an invalid weight, an identified
+food without a usable portion, and an unsuccessful lookup with a portion.
+A short name can fail even when it occurs inside longer catalogue names.
+The current importer does not read USDA `food_portion.csv`. No container
+weight is inferred from a similar name.
+
 Without a quantity, use the food's default serving or fall back to 100 g.
 Both USDA import paths leave absent serving metadata empty. The old API importer
 wrote 100 and "100 g" into the two serving fields for USDA Foundation and SR

@@ -2,7 +2,7 @@
 
 import pytest
 
-from domain.resolver import resolve
+from domain.resolver import parse_quantity, preview, resolve
 from models import Food
 
 
@@ -79,3 +79,32 @@ def test_legacy_usda_basis_is_not_a_serving(session, source):
 
 def test_unknown_container_weight_does_not_use_an_unrelated_serving(session):
     assert resolve(session, "2 cans of oats")["method"] == "unresolved"
+
+
+@pytest.mark.parametrize("text,grams", [
+    ("0.1g oats", 0.1), ("0.0001 kg oats", 0.1),
+    ("100000 grams oats", 100000), ("100 KG oats", 100000),
+])
+def test_weight_bounds_are_inclusive_after_conversion(session, text, grams):
+    assert parse_quantity(text) == (grams, "oats")
+    item = resolve(session, text)
+    assert (item["quantity_g"], item["portion_source"]) == (grams, "explicit")
+
+
+@pytest.mark.parametrize("text", [
+    "0g oats", "-2g oats", "0.099 grams oats", "0.00009 kg oats", "100000.01 g oats",
+    "100.0001 kg oats", "0g chicken breast grilled", "999999999999999999kg oats",
+])
+def test_invalid_weight_never_becomes_a_suggested_or_default_serving(session, text):
+    assert parse_quantity(text) == (None, text)
+    result = preview(session, text)
+    assert result["candidates"] == [] and not result["needs_confirmation"]
+    assert result["entry"]["method"] == "unresolved"
+    assert result["entry"]["quantity_g"] is None
+    assert result["entry"]["kcal"] is None
+    assert "100,000" in result["notice"]
+
+
+@pytest.mark.parametrize("text", ["0 bowls of oats", "501 bowls of oats", "0.0001 cups of oats"])
+def test_portion_conversion_cannot_bypass_weight_bounds(session, text):
+    assert preview(session, text)["entry"]["method"] == "unresolved"
