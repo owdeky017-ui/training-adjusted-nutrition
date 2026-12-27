@@ -318,13 +318,13 @@
                 <button class="btn-del" onclick="deleteFood(${r.id})" aria-label="Delete food ${r.id}">&times;</button>
               </div>
               ${r.name ? `<div class="food-raw">Entered as “${esc(r.raw_text)}”</div>` : ""}
+              ${r.method === "unresolved" ? `<div class="food-missing">${esc(info.identification)}</div>` : `
               <dl class="food-evidence">
                 <div><dt>Identification</dt><dd>${esc(info.identification)}</dd></div>
                 <div><dt>Weight source</dt><dd>${esc(info.weight_source)}</dd></div>
-                <div><dt>Nutrient data</dt><dd class="${info.missing.length ? 'partial' : 'complete'}">${info.available}/${info.total} available</dd></div>
               </dl>
-              ${info.available ? `<div class="food-macros">${nutrientValue(r.kcal)} kcal · Protein ${nutrientValue(r.protein_g)} g · Carbs ${nutrientValue(r.carb_g)} g · Fat ${nutrientValue(r.fat_g)} g</div>` : ""}
-              ${info.missing.length ? `<div class="food-missing">Missing ${esc(info.missing.join(", "))}</div>` : ""}
+              <div class="food-macros">${nutrientValue(r.kcal)} kcal · Protein ${nutrientValue(r.protein_g)} g · Carbs ${nutrientValue(r.carb_g)} g · Fat ${nutrientValue(r.fat_g)} g</div>
+              ${info.missing_targets.length ? `<div class="food-missing">Missing ${esc(info.missing_targets.join(", "))}</div>` : ""}`}
             </li>`;
           }).join("")
         : '<li class="meta">No food logged on this date.</li>';
@@ -379,7 +379,7 @@
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        const { entry, candidates, needs_confirmation } = await res.json();
+        const { entry, candidates, needs_confirmation, notice } = await res.json();
         if (draft !== payload || picker.value !== payload.on_date) return;
         if (!needs_confirmation && entry.food_id != null) return saveFood({});
         matches.replaceChildren(...candidates.map(c =>
@@ -387,7 +387,8 @@
         matches.onchange = () => { portion.value = candidates[matches.selectedIndex].quantity_g; };
         matches.hidden = portion.parentElement.hidden = review.querySelector("button").hidden = !candidates.length;
         if (candidates.length) matches.onchange();
-        feedback.textContent = candidates.length ? "Check the food and weight before saving." : "No food identified. Keep the text or cancel.";
+        feedback.textContent = candidates.length ? "Check the food and weight before saving."
+          : notice || "No food identified. Keep the text or cancel.";
         review.style.display = "flex";
       } catch (error) {
         if (draft === payload) feedback.textContent = error.message;

@@ -102,7 +102,7 @@ def import_foods(page_size=100):
                 stmt = insert(Food).values(
                     source=source_tag, source_id=str(food["fdcId"]), name=name,
                     name_norm=name_norm, kcal_100g=kcal, protein_100g=protein,
-                    carb_100g=carb, fat_100g=fat, serving_g=100.0, serving_label="100 g",
+                    carb_100g=carb, fat_100g=fat, serving_g=None, serving_label=None,
                 ).on_conflict_do_nothing(index_elements=[Food.source, Food.source_id])
                 result = session.execute(stmt)
                 inserted += result.rowcount

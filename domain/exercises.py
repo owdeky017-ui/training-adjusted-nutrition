@@ -1,0 +1,56 @@
+"""The shared catalogue describes a session. Its load comes from the session alone."""
+import json
+
+from pydantic import TypeAdapter
+from sqlalchemy import or_, select
+from sqlalchemy.orm import load_only
+
+from domain.load import session_rpe
+from models import Exercise
+
+EXERCISE_DETAILS = load_only(
+    Exercise.id, Exercise.name, Exercise.equipment, Exercise.primary_muscles, Exercise.met
+)
+
+
+def validate_muscle_lists(values):
+    """Check JSON at catalogue creation so reads only need to decode it."""
+    muscles = TypeAdapter(list[str])
+    for value in values:
+        if value is not None:
+            muscles.validate_json(value, strict=True)
+
+
+def describe_exercise(item):
+    return {
+        "id": item.id,
+        "name": item.name,
+        "equipment": item.equipment,
+        "primary_muscles": json.loads(item.primary_muscles) if item.primary_muscles else [],
+        "met": item.met,
+    }
+
+
+def find_exercises(session, query):
+    stmt = select(Exercise).options(EXERCISE_DETAILS)
+    # Each WHERE adds an AND. A word can occur in any of the three fields.
+    for term in query.split()[:5]:
+        stmt = stmt.where(or_(
+            Exercise.name.icontains(term, autoescape=True),
+            Exercise.equipment.icontains(term, autoescape=True),
+            Exercise.primary_muscles.icontains(term, autoescape=True),
+        ))
+    rows = session.scalars(stmt.order_by(Exercise.name, Exercise.id).limit(20))
+    return [describe_exercise(item) for item in rows]
+
+
+def logged_session(log, exercise):
+    """Preserve the original response shape for unlinked and historical records."""
+    result = {
+        "id": log.id, "performed_at": log.performed_at,
+        "duration_min": log.duration_min, "rpe": log.rpe,
+        "session_rpe": session_rpe(log.rpe, log.duration_min),
+    }
+    if exercise is not None:
+        result.update(exercise_id=exercise.id, exercise=describe_exercise(exercise))
+    return result

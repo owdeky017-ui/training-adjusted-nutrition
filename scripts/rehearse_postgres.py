@@ -99,6 +99,31 @@ def exercise_backend(engine):
         log = client.get("/api/summary?on_date=2026-11-28").json()["food_logs"]
         added = max(log, key=lambda x: x["id"])
         client.delete(f"/api/food/{added['id']}").raise_for_status()
+        for text, grams in [("1 bowl of white rice cooked", 180), ("1 cup of broccoli steamed", 100)]:
+            response = client.post("/api/food/preview", json={"raw_text": text})
+            response.raise_for_status()
+            candidates = response.json()["candidates"]
+            # A larger catalogue can introduce more candidates for the same name.
+            assert any(item["quantity_g"] == grams and item["portion_source"] == "food_portion"
+                       for item in candidates)
+        invalid = {"raw_text": "100g porridge oats", "food_id": 2_147_483_648, "quantity_g": 100}
+        assert client.post("/api/food", json=invalid).status_code == 422
+        for raw in ("0g oats", "100.0001 kg oats", "2 cans of oats"):
+            result = client.post("/api/food/preview", json={"raw_text": raw}).json()
+            assert result["entry"]["method"] == "unresolved" and result["entry"]["quantity_g"] is None
+            assert result["candidates"] == []
+        exercise, = client.get("/api/exercises", params={"q": "barbell glutes"}).json()
+        assert exercise["name"] == "Barbell Squat"
+        workout = client.post("/api/exercise", json={
+            "on_date": "2026-11-28", "exercise_id": exercise["id"], "duration_min": 30, "rpe": 6,
+        })
+        workout.raise_for_status()
+        log_id = workout.json()["id"]
+        records = client.get("/api/summary?on_date=2026-11-28").json()["exercise_logs"]
+        added = next(row for row in records if row["id"] == log_id)
+        assert added["exercise"] == exercise and added["session_rpe"] == 180
+        client.delete(f"/api/exercise/{log_id}").raise_for_status()
+        assert client.get("/api/exercises?q=squat").json() == [exercise]
         assert client.get("/api/summary?on_date=2026-11-28").json() == results[1]["response"]
     return {"lookups": lookups, "summary": results, "history": history}
 
@@ -147,7 +172,7 @@ def rehearse(tmp, directory, off):
                     assert report[key]["lookups"][label]["candidates"] == item["candidates"]
                 for x, y in zip(reference["summary"], report[key]["summary"], strict=True):
                     assert x["response"] == y["response"], (key, x["days"])
-            report["checks"] = "Full summaries, histories, lookups, IDs, rollback, FK and write/delete passed."
+            report["checks"] = "Full summaries, histories, food and exercise lookups, linked session, IDs, rollback, FK and write/delete passed."
     finally:
         database.SessionLocal.configure(bind=source)
     return report

@@ -21,6 +21,7 @@ Nutrition targets that move with training load.
 - `database.py` — SQLite connections and safe database creation
 - `auth.py` — registration, sign-in, session lookup, sign-out and initial profile setup
 - `domain/profiles.py` — shared profile validation, daily versions and date lookup
+- `domain/exercises.py` — shared exercise search, catalogue details and session responses
 - `main.py` — FastAPI server and REST JSON endpoints
 
 ## SQLAlchemy in this project
@@ -73,10 +74,36 @@ The TRIMP calculator and its tests are available in the domain layer. Use
 not capture heart rate or populate that column. A zero TRIMP sum alone cannot
 distinguish missing heart-rate data from a rest day.
 
-The setup scripts populate an exercise catalogue. The minimal SQL seed also
-includes a squat example with an exercise ID, sets, reps, weight, volume and
-TRIMP. Exercise selection, set-by-set tracking and live heart-rate input
-remain outside the web workflow.
+### Stage 2.1 · Link one exercise to a session
+
+Build the [React dashboard](#react-dashboard) and run the [disposable demo](docs/stage-one.md#local-demo).
+Open `/ui/`, choose a day and select **Browse exercises**. Search for
+`barbell`, pick **Barbell Squat**, enter 30 minutes at RPE 6 and save.
+Reload the page and check **Training Log** for the selected day. The new
+session adds 180 units. Deleting its row leaves the shared exercise available.
+Leave the selection blank to log a **General session**.
+
+- `GET /api/exercises?q=barbell` requires a signed-in account. It searches
+  names, equipment and primary muscles. Each of the first five words must
+  occur in at least one of these fields, in any order. For example, try
+  `barbell glutes` or `bench barbell`. A blank query browses the catalogue.
+  Results are limited to 20 items ordered by name and ID. The disposable demo
+  includes ten examples from `scripts/seed_demo.py`.
+- `POST /api/exercise` accepts an optional `exercise_id` from that list.
+  For example, with demo ID 1, send
+  `{"on_date":"2026-12-17","duration_min":30,"rpe":6,"exercise_id":1}`.
+  The server resolves the account from the session and rejects an unknown
+  exercise with HTTP 422. It assigns 18:00 as the existing placeholder time.
+- `GET /api/summary?on_date=2026-12-17` includes catalogue details under
+  `exercise` for linked rows. Unlinked rows keep their previous shape.
+  `DELETE /api/exercise/{log_id}` takes the owner's **log ID**.
+
+Both seed scripts validate non-null `primary_muscles` values as JSON arrays
+of strings before publishing the database. Future imports must do the same.
+The existing nullable foreign key needs no new migration. MET is descriptive
+and may be unavailable. Load still counts duration × RPE once per session.
+The legacy form and CSV format continue to support general sessions. Multi-exercise
+sessions, set tracking and live heart-rate entry are outside this step.
 
 ## Remaining nutrients
 
@@ -149,8 +176,10 @@ installing Playwright Chromium. See the [verification guide](docs/stage-one.md)
 for Node setup, the optional development proxy, local PostgreSQL and demo steps.
 
 `GET /api/context` loads account and date information. `POST /api/food/preview`
-returns an automatic resolution or options for review. Each food record shows
-[identification, weight source and nutrient availability](docs/stage-one.md#interpreting-food-records).
+returns an automatic resolution or options for review. For example, the demo
+uses 180 g for `1 bowl of rice` and 100 g for `1 cup of broccoli`. Both use
+the selected food's reference portion. The log shows
+[identification, weight source and relevant warnings](docs/stage-one.md#interpreting-food-records).
 The old confidence percentages have been retired. The React dashboard
 previews CSV text at `POST /api/logs/csv/preview`, saves at `POST /api/logs/csv`
 and exports a separate report from `GET /api/logs/export.csv`.

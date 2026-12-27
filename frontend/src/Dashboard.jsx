@@ -3,6 +3,7 @@ import Chart from 'chart.js/auto'
 import { request, signOut } from './api'
 import { FoodForm, TrainingForm, Transfers } from './Entries'
 import dashboardCss from '../../static/index.css?inline'
+import { ExerciseDetails } from './ExercisePicker'
 import './extras.css'
 
 const nutrients = [
@@ -47,7 +48,9 @@ function Trend({ series }) {
 function Targets({ today }) {
   const load = today.load
   return <>
-    {today.incomplete_food_count > 0 && <p className="notice" role="status">{today.incomplete_food_count} incomplete food entries. Totals are provisional.</p>}
+    {today.incomplete_food_count > 0 && <p className="notice" role="status">
+      {today.incomplete_food_count} incomplete food {today.incomplete_food_count === 1 ? 'entry' : 'entries'}. Totals are provisional.
+    </p>}
     {today.false_green && <p className="notice">Protein is {today.fixed_deviation.protein_g.status} against the fixed target
       {' '}but {today.deviation.protein_g.remaining} g below the dynamic target.</p>}
     <div className="grid-4">
@@ -72,7 +75,7 @@ function Targets({ today }) {
 }
 
 function FoodRecord({ row, busy, onRemove }) {
-  const { identification, weight_source, available, total, missing } = row.evidence
+  const { identification, weight_source, missing_targets } = row.evidence
   return <li className="food-record">
     <div className="food-title">
       <strong>{row.name || row.raw_text}</strong>
@@ -80,13 +83,14 @@ function FoodRecord({ row, busy, onRemove }) {
       <button className="btn-del" aria-label={'Delete food ' + row.id} disabled={busy} onClick={onRemove}>×</button>
     </div>
     {row.name && <div className="food-raw">Entered as “{row.raw_text}”</div>}
-    <dl className="food-evidence">
-      <div><dt>Identification</dt><dd>{identification}</dd></div>
-      <div><dt>Weight source</dt><dd>{weight_source}</dd></div>
-      <div><dt>Nutrient data</dt><dd className={missing.length ? 'partial' : 'complete'}>{available}/{total} available</dd></div>
-    </dl>
-    {available > 0 && <div className="food-macros">{row.kcal ?? '–'} kcal · Protein {row.protein_g ?? '–'} g · Carbs {row.carb_g ?? '–'} g · Fat {row.fat_g ?? '–'} g</div>}
-    {missing.length > 0 && <div className="food-missing">Missing {missing.join(', ')}</div>}
+    {row.method === 'unresolved' ? <div className="food-missing">{identification}</div> : <>
+      <dl className="food-evidence">
+        <div><dt>Identification</dt><dd>{identification}</dd></div>
+        <div><dt>Weight source</dt><dd>{weight_source}</dd></div>
+      </dl>
+      <div className="food-macros">{row.kcal ?? '–'} kcal · Protein {row.protein_g ?? '–'} g · Carbs {row.carb_g ?? '–'} g · Fat {row.fat_g ?? '–'} g</div>
+      {missing_targets.length > 0 && <div className="food-missing">Missing {missing_targets.join(', ')}</div>}
+    </>}
   </li>
 }
 
@@ -113,15 +117,20 @@ function Logs({ data, refresh }) {
       </section>
       <section className="card">
         <h2>Training Log (Selected Day)</h2>
-        {data.exercise_logs.length ? <table>
-          <thead><tr><th>Time</th><th>Min</th><th>RPE</th><th>Load</th><th/></tr></thead>
-          <tbody>{data.exercise_logs.map(row => <tr key={row.id}>
-            <td>{row.performed_at.slice(11,16)}</td><td>{row.duration_min}</td>
-            <td>{row.rpe}</td><td>{row.session_rpe ?? '–'}</td>
-            <td><button className="btn-del" aria-label={'Delete exercise ' + row.id} disabled={busy}
-              onClick={() => remove('/exercise/' + row.id)}>×</button></td>
-          </tr>)}</tbody>
-        </table> : <p className="meta">No entries for this day.</p>}
+        {data.exercise_logs.length ? <ul className="training-records">
+          {data.exercise_logs.map(row => <li className="training-record" key={row.id}>
+            <div className="exercise-row">
+              {row.exercise ? <ExerciseDetails exercise={row.exercise}/> : <strong>General session</strong>}
+              <button className="btn-del" aria-label={'Delete exercise ' + row.id} disabled={busy}
+                onClick={() => remove('/exercise/' + row.id)}>×</button>
+            </div>
+            <div className="session-values">
+              <span>{row.performed_at.slice(11,16)}</span>
+              <span>{row.duration_min ?? '–'} min</span><span>RPE {row.rpe ?? '–'}</span>
+              <strong>Load {row.session_rpe ?? '–'}</strong>
+            </div>
+          </li>)}
+        </ul> : <p className="meta">No entries for this day.</p>}
       </section>
     </div>
   </>
@@ -134,13 +143,20 @@ function shift(day, delta) {
 }
 
 export default function Dashboard({ context }) {
-  const [day, setDay] = useState(() => {
+  const [day, setSelectedDay] = useState(() => {
     const initial = new URLSearchParams(location.search).get('on_date')
     return /^\d{4}-\d{2}-\d{2}$/.test(initial) ? initial : context.default_date
   })
   const [data, setData] = useState(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
+  function setDay(value) {
+    // Keep a manually selected training day when the dashboard is reopened.
+    const url = new URL(location.href)
+    url.searchParams.set('on_date', value)
+    history.replaceState(history.state, '', url)
+    setSelectedDay(value)
+  }
   function refresh() { setRevision(n => n+1) }
   useEffect(() => {
     window.addEventListener('profile-updated', refresh)

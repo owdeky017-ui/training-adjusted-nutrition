@@ -8,6 +8,7 @@ from domain.dates import within_days
 from models import FoodLog
 
 TOLERANCE = 0.10
+TARGET_NUTRIENTS = {"kcal": "energy", "protein_g": "protein", "carb_g": "carbohydrate"}
 
 
 def _compare(intake, target_val, tolerance):
@@ -54,7 +55,7 @@ def deviation(intake_kcal, protein_g, carb_g, target, tolerance=TOLERANCE):
 def intake_by_date(session, user_id, start, end):
     """One aggregate per recorded day. Count incomplete meals only once."""
     day = func.date(FoodLog.logged_at)
-    incomplete = or_(FoodLog.kcal.is_(None), FoodLog.protein_g.is_(None), FoodLog.carb_g.is_(None))
+    incomplete = or_(*(getattr(FoodLog, field).is_(None) for field in TARGET_NUTRIENTS))
     stmt = select(
         day, func.sum(FoodLog.kcal), func.sum(FoodLog.protein_g), func.sum(FoodLog.carb_g),
         func.count().filter(incomplete),

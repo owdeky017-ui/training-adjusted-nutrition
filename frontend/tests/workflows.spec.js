@@ -7,8 +7,9 @@ async function shot(page, name) {
   }
 }
 async function foodShot(record, name) {
-  if (process.env.EVIDENCE_DIR) {
-    await record.screenshot({path:path.join(process.env.EVIDENCE_DIR, name + '.png')})
+  const directory = process.env.FOOD_EVIDENCE_DIR || process.env.EVIDENCE_DIR
+  if (directory) {
+    await record.screenshot({path:path.join(directory, name + '.png')})
   }
 }
 
@@ -43,6 +44,10 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
   await legacy.waitForFunction(() => window.Chart?.getChart('trendChart')?.width > 0)
   await legacy.evaluate(() => window.Chart.getChart('trendChart').update('none'))
   await shot(legacy,'07-jinja-heavy-day')
+  await legacy.locator('#foodInput').fill('1 can of oats')
+  await legacy.getByRole('button',{name:'Add Food'}).click()
+  await expect(legacy.locator('#foodFeedback')).toContainText('No usable weight for this portion')
+  await legacy.locator('#cancelFood').click()
   await legacy.locator('#foodInput').fill('100g chiken breast')
   await legacy.locator('form').first().getByRole('button').click()
   await expect(legacy.locator('#matches')).toBeVisible()
@@ -53,7 +58,7 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
   const addedFood = legacy.locator('.food-record').filter({hasText:'200g chicken breast'})
   await expect(addedFood).toContainText('Alias')
   await expect(addedFood).toContainText('Entered weight')
-  await expect(addedFood).toContainText('4/4 available')
+  await expect(addedFood).not.toContainText('available')
   await expect(addedFood).not.toContainText('%')
   await legacy.getByText('My profile').click()
   await legacy.getByText('← Dashboard').click()
@@ -118,7 +123,7 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   const foodRecord = page.locator('.food-record').first()
   await expect(foodRecord).toContainText('Standard name')
   await expect(foodRecord).toContainText('Entered weight')
-  await expect(foodRecord).toContainText('4/4 available')
+  await expect(foodRecord).not.toContainText('available')
   await expect(foodRecord).toContainText('Carbs 0 g')
   await expect(foodRecord).not.toContainText('%')
   await foodShot(foodRecord, '08-entered-weight')
@@ -145,9 +150,9 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   await page.getByLabel('Food entry').fill('zzunlistedxyz')
   await page.getByText('Add Food').click()
   await page.getByText('Keep unresolved').click()
-  await expect(foodRecord).toContainText('0/4 available')
-  await expect(foodRecord).toContainText('No weight')
-  await expect(foodRecord).toContainText('Missing energy, protein, carbohydrate, fat')
+  await expect(foodRecord).toContainText('Unresolved')
+  await expect(foodRecord).not.toContainText(/available|No weight|Missing|Weight source/)
+  await expect(page.locator('.notice')).toContainText('1 incomplete food entry')
   await foodShot(foodRecord, '10-unresolved')
   await page.getByLabel(/^Delete food/).click()
   await expect(foodRecord).toHaveCount(0)
@@ -191,6 +196,65 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
 })
 
 
+test('one bowl and one cup use the selected food reference and survive reload', async ({page}) => {
+  await signIn(page)
+  await page.getByLabel('Dashboard date').fill('2026-12-19')
+  await expect(page.locator('.status-bar')).toContainText('2026-12-19')
+  const records = page.locator('.food-record')
+  for (const [text, grams, energy] of [
+    ['1 bowl of rice', '180 g', '234 kcal'],
+    ['1 cup of broccoli', '100 g', '35 kcal']
+  ]) {
+    await page.getByLabel('Food entry').fill(text)
+    await page.getByRole('button', {name:'Add Food'}).click()
+    const row = records.filter({hasText:text})
+    await expect(row.locator('.food-title')).toContainText(grams)
+    await expect(row).toContainText(energy)
+    await expect(row).toContainText('Food-specific portion')
+    await expect(row).not.toContainText(/available|Missing/)
+  }
+  await page.reload()
+  await expect(records).toHaveCount(2)
+  await expect(page.locator('.grid-4 .big').nth(1)).toContainText('269 /')
+  await expect(page.locator('.food-missing')).toHaveCount(0)
+  await foodShot(records.filter({hasText:'1 bowl of rice'}), '11-rice')
+  await page.setViewportSize({width:390,height:844})
+  await foodShot(records.filter({hasText:'1 cup of broccoli'}), '12-broccoli')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('invalid weight, missing portion and unknown name give distinct guidance', async ({page}) => {
+  await page.setViewportSize({width:390,height:844})
+  await signIn(page)
+  await page.getByLabel('Dashboard date').fill('2026-12-23')
+  await expect(page.locator('.status-bar')).toContainText('2026-12-23')
+  const input = page.getByLabel('Food entry')
+  const add = page.getByRole('button',{name:'Add Food'})
+  const form = page.locator('section').filter({has:input})
+  for (const [text, message, filename] of [
+    ['0g oats', 'Enter a weight from 0.1 to 100,000 g.', '01-out-of-range'],
+    ['1 can of oats', 'No usable weight for this portion.', '02-no-portion'],
+    ['1 can of zzunlistedxyz', 'Try a more specific food name', '04-no-name-for-portion'],
+    ['zzunlistedxyz', 'No food identified.', '03-unknown']
+  ]) {
+    await input.fill(text)
+    await add.click()
+    await expect(form.locator('.review')).toContainText(message)
+    await expect(form.getByText('Keep unresolved')).toBeVisible()
+    await expect(form.getByLabel('Grams')).toHaveCount(0)
+    await expect(page.locator('.food-record')).toHaveCount(0)
+    if (process.env.WEIGHT_EVIDENCE_DIR) {
+      await form.screenshot({path:path.join(process.env.WEIGHT_EVIDENCE_DIR, filename + '.png')})
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await form.getByText('Cancel').click()
+  }
+  await input.fill('40g oats')
+  await add.click()
+  await expect(page.locator('.food-record')).toContainText('Entered weight')
+  await expect(page.locator('.food-title')).toContainText('40 g')
+})
+
 test('retry a failed read and avoid a duplicate write on a double click', async ({page}) => {
   await signIn(page)
   await page.route('**/api/summary?on_date=2026-11-27', route => route.fulfill({
@@ -225,4 +289,121 @@ test('retry a failed read and avoid a duplicate write on a double click', async 
   expect((await saved).ok()).toBe(true)
   await expect(button).toBeEnabled()
   expect(writes).toBe(1)
+})
+
+test('find an exercise, reload two sessions and delete only the linked log', async ({page}) => {
+  const capture = async (target, filename) => {
+    if (process.env.LIBRARY_EVIDENCE_DIR) {
+      await target.screenshot({path:path.join(process.env.LIBRARY_EVIDENCE_DIR, filename + '.png')})
+    }
+  }
+  await signIn(page)
+  await page.getByLabel('Dashboard date').fill('2026-12-17')
+  await expect(page.locator('.status-bar')).toContainText('2026-12-17')
+  await expect(page).toHaveURL(/on_date=2026-12-17/)
+  const form = page.locator('.training-form')
+  const log = page.locator('section').filter({has:page.getByRole('heading', {name:'Training Log (Selected Day)'})})
+  const add = page.getByText('Add Session')
+  const fill = async (mins, rpe) => {
+    await page.getByLabel('Minutes').fill(mins)
+    await page.getByLabel('RPE',{exact:true}).fill(rpe)
+    await add.click()
+  }
+  await fill('60','7')
+  await expect(log).toContainText('General session')
+  await expect(page.getByText(/Acute 420/)).toBeVisible()
+  await page.getByText('Browse exercises').click()
+  const search = page.getByLabel('Search exercises')
+  await search.fill('zzunknown')
+  await expect(form).toContainText('No exercises found')
+  await expect(add).toBeDisabled()
+  await search.fill('barbell')
+  await expect(page.locator('.exercise-results button')).toHaveCount(4)
+  await expect(form).not.toContainText('Session saved')
+  await capture(form,'01-search')
+  await page.getByRole('button',{name:/Barbell Squat/}).click()
+  await expect(form).toContainText('Quadriceps, Glutes')
+  await form.getByText('Clear',{exact:true}).click()
+  await expect(form).not.toContainText('Barbell Squat')
+  await page.getByText('Browse exercises').click()
+  await search.fill('squat')
+  await page.getByRole('button',{name:/Barbell Squat/}).click()
+  await page.getByText('Change exercise').click()
+  await form.getByText('Cancel').click()
+  await expect(form).toContainText('Barbell Squat')
+  await page.getByLabel('Minutes').fill('30')
+  await page.getByLabel('RPE',{exact:true}).fill('6')
+  await capture(form,'02-selected')
+  await add.click()
+  await expect(page.getByText(/Acute 600/)).toBeVisible()
+  await page.reload()
+  const linked = log.locator('.training-record').filter({hasText:'Barbell Squat'})
+  await expect(linked).toContainText('Load 180')
+  await expect(log).toContainText('Load 420')
+  await expect(log.locator('.training-record')).toHaveCount(2)
+  await capture(log,'03-reloaded')
+  await page.setViewportSize({width:390,height:844})
+  await expect(linked).toContainText('Barbell · Quadriceps, Glutes')
+  await capture(log,'04-phone')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await linked.getByRole('button',{name:/Delete exercise/}).click()
+  await expect(page.getByText(/Acute 420/)).toBeVisible()
+  await expect(linked).toHaveCount(0)
+  await expect(log.locator('.training-record')).toHaveCount(1)
+  await capture(log,'05-after-delete')
+  await page.getByText('Browse exercises').click()
+  await search.fill('squat')
+  await expect(page.getByRole('button',{name:/Barbell Squat/})).toBeVisible()
+  await search.press('Escape')
+  await expect(add).toBeEnabled()
+})
+
+test('combine exercise terms without reloading on spaces or selecting stale rows', async ({page}) => {
+  await signIn(page)
+  await page.clock.install()
+  const requests = []
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route('**/api/exercises?*', async route => {
+    const term = new URL(route.request().url()).searchParams.get('q')
+    requests.push(term)
+    if (term === 'barbell glutes') await gate
+    if (term === 'bench barbell' && requests.filter(t => t === term).length === 1) {
+      return route.fulfill({status:503, json:{detail:'Try the search again.'}})
+    }
+    await route.continue()
+  })
+  await page.getByText('Browse exercises').click()
+  const input = page.getByLabel('Search exercises')
+  const list = page.getByRole('group', {name:'Exercise results'})
+  const buttons = list.getByRole('button')
+  await expect(buttons).toHaveCount(10)
+  await input.fill('barbell')
+  await expect(buttons).toHaveCount(4)
+  const height = (await list.boundingBox()).height
+  await input.fill('  barbell  ')
+  await page.clock.fastForward(500)
+  await expect(buttons.first()).toBeEnabled()
+  expect(requests).toEqual(['', 'barbell'])
+
+  await input.fill('barbell  glutes')
+  try {
+    await expect.poll(() => requests.at(-1)).toBe('barbell glutes')
+    await expect(buttons).toHaveCount(4)
+    await expect(buttons.first()).toBeDisabled()
+    expect((await list.boundingBox()).height).toBe(height)
+  } finally { release() }
+  await expect(buttons).toHaveCount(1)
+  await expect(buttons).toContainText('Barbell Squat')
+  await expect(buttons).toBeEnabled()
+  if (process.env.SEARCH_EVIDENCE_DIR) {
+    await page.locator('.training-form').screenshot({
+      path:path.join(process.env.SEARCH_EVIDENCE_DIR, '01-barbell-glutes.png')
+    })
+  }
+  await input.fill('bench barbell')
+  await expect(page.getByRole('alert')).toContainText('Try the search again.')
+  await page.getByRole('button', {name:'Retry search'}).click()
+  await expect(buttons).toHaveCount(1)
+  await expect(buttons).toContainText('Barbell Bench Press')
 })

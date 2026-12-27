@@ -25,8 +25,8 @@ class Upload(BaseModel):
 
 
 class Training(BaseModel):
-    duration_min: float = Field(gt=0, le=600, allow_inf_nan=False)
-    rpe: float = Field(ge=1, le=10, allow_inf_nan=False)
+    duration_min: float = Field(gt=0, le=600)
+    rpe: float = Field(ge=1, le=10)
 
 
 def parse_row(row, user_id, db):

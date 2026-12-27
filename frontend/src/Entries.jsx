@@ -1,14 +1,16 @@
 import React, { useState } from 'react'
 import { post, request } from './api'
+import ExercisePicker from './ExercisePicker'
 
 export function FoodForm({ day, refresh }) {
   const [text, setText] = useState('')
-  const [items, setItems] = useState(null)
+  const [preview, setPreview] = useState(null)
   const [index, setIndex] = useState(0)
   const [grams, setGrams] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const payload = { raw_text: text.trim(), on_date: day }
+  const items = preview?.candidates
   const item = items?.[index]
 
   async function review(e) {
@@ -18,20 +20,20 @@ export function FoodForm({ day, refresh }) {
     setBusy(true)
     setMessage('')
     try {
-      const { entry, candidates, needs_confirmation } = await post('/food/preview', payload)
-      if (!needs_confirmation && entry.food_id != null) {
+      const result = await post('/food/preview', payload)
+      if (!result.needs_confirmation && result.entry.food_id != null) {
         await persist({})
         return
       }
-      setItems(candidates)
+      setPreview(result)
       setIndex(0)
-      setGrams(candidates[0]?.quantity_g ?? '')
+      setGrams(result.candidates[0]?.quantity_g ?? '')
     } catch (e) { setMessage(e.message) }
     finally { setBusy(false) }
   }
   async function persist(selection) {
     await post('/food', { ...payload, ...selection })
-    setItems(null)
+    setPreview(null)
     setText('')
     setMessage(selection.unresolved ? 'Saved as unresolved.' : 'Food saved.')
     refresh()
@@ -48,7 +50,7 @@ export function FoodForm({ day, refresh }) {
     <h2>Log Food (Free Text)</h2>
     <form onSubmit={review}>
       <input type="text" aria-label="Food entry" value={text} maxLength="120" placeholder="e.g. 200g chicken breast"
-        disabled={busy} onChange={e => {setItems(null); setText(e.target.value); setMessage('')}} required/>
+        disabled={busy} onChange={e => {setPreview(null); setText(e.target.value); setMessage('')}} required/>
       <button className="btn btn-primary" disabled={busy}>Add Food</button>
     </form>
     {items && <form className="review" onSubmit={e => { e.preventDefault(); save(false) }}>
@@ -65,20 +67,27 @@ export function FoodForm({ day, refresh }) {
         <label>Grams <input type="number" value={grams} min=".1" max="100000" step=".1" required
           onChange={e => setGrams(e.target.value)}/></label>
         <button className="btn btn-primary" disabled={busy}>Confirm food</button>
-      </> : <span>No food identified.</span>}
+      </> : <span role="status">{preview.notice || 'No food identified.'}</span>}
       <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>Keep unresolved</button>
-      <button type="button" className="btn" disabled={busy} onClick={() => {setItems(null); setMessage('')}}>Cancel</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => {setPreview(null); setMessage('')}}>Cancel</button>
     </form>}
     <div role="status" className="feedback">{message}</div>
   </section>
 }
 
 export function TrainingForm({ day, refresh }) {
+  const [exercise, setExercise] = useState(null)
+  const [picking, setPicking] = useState(false)
+  function choose(item) {
+    setExercise(item)
+    setPicking(false)
+    setMessage('')
+  }
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   async function submit(e) {
     e.preventDefault()
-    if (busy) return
+    if (busy || picking) return
     const form = e.currentTarget
     const { minutes, rpe } = form.elements
     for (const [field, label] of [[minutes,'minutes'], [rpe,'RPE']]) {
@@ -89,19 +98,24 @@ export function TrainingForm({ day, refresh }) {
     }
     setBusy(true)
     try {
-      const result = await post('/exercise', {on_date:day, duration_min:minutes.valueAsNumber, rpe:rpe.valueAsNumber})
+      const result = await post('/exercise', {
+        on_date:day, duration_min:minutes.valueAsNumber, rpe:rpe.valueAsNumber, exercise_id:exercise?.id
+      })
       form.reset()
+      setExercise(null)
       setMessage('Session saved. Load ' + result.session_rpe + '.')
       refresh()
     } catch (error) { setMessage(error.message) }
     finally { setBusy(false) }
   }
-  return <section className="card">
+  return <section className="card training-form">
     <h2>Log Training Session (session-RPE)</h2>
+    <ExercisePicker exercise={exercise} onChoose={choose} open={picking} disabled={busy}
+      onOpen={value => { setPicking(value); setMessage('') }}/>
     <form onSubmit={submit} noValidate>
       <input type="number" name="minutes" min="5" max="600" step="5" required aria-label="Minutes" placeholder="Minutes (e.g. 60)"/>
       <input type="number" name="rpe" min="1" max="10" step=".5" required aria-label="RPE" placeholder="RPE 1–10"/>
-      <button className="btn btn-primary" disabled={busy}>Add Session</button>
+      <button className="btn btn-primary" disabled={busy || picking}>Add Session</button>
     </form>
     <div role="status" className="feedback">{message}</div>
   </section>
