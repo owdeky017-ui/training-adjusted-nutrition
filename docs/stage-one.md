@@ -72,7 +72,7 @@ Both dashboards use the same evidence for each saved entry.
 | Field | Interpretation |
 | --- | --- |
 | Identification | Standard name, alias, user confirmation or unresolved text. |
-| Weight source | Entered grams or kilograms, a food-specific portion, a generic portion estimate, a default serving, the 100 g fallback or an edited weight. Confirming a suggested weight retains its source. |
+| Weight source | Entered grams or kilograms, a food-specific portion, a per-item estimate, a generic portion estimate, a default serving, the 100 g fallback or an edited weight. Confirming a suggested weight retains its source. |
 | Warnings | Only missing energy, protein or carbohydrate affects daily targets. Missing fat displays a dash. Unresolved entries retain the input and a single status. Both dashboards count an incomplete entry once. |
 
 Parse a count and unit first, then calculate each candidate's weight. When the
@@ -81,6 +81,15 @@ count divided by the reference count. In the demo, two bowls of rice use
 2 × 180 g. A cup of rice has no matching reference and uses the generic
 cup estimate. Units such as cans require a matching label. Without a usable
 weight, the entry can be kept as unresolved. Explicit weights take precedence.
+
+For a count without a unit, check for a complete catalogue name such as
+`7 Up` before interpreting the number. A label for individual items (medium,
+egg, piece, breast or fillet) can supply an estimated weight. In the demo,
+`2 eggs` uses 2 × 50 g. A bowl, can or unspecified serving does not establish
+the weight of an individual item. When the food is known but the count cannot
+be converted, the web form requests the total grams or lets the user keep
+the entry unresolved. Correct such CSV rows with an explicit total weight
+before importing. Existing logs retain their original values.
 
 The accepted range is 0.1 to 100,000 g inclusive after converting kilograms
 or portions, before rounding. Invalid explicit weights cannot trigger a
@@ -131,14 +140,16 @@ training-1,2026-11-21,exercise,,30,6
 ```
 
 Use a unique ID per account and row, ISO calendar dates, food amounts in the
-description, minutes and RPE from 1 to 10. The API accepts 500 rows and up to
+description, duration over 0 and up to 600 minutes, and RPE from 1 to 10. The API accepts 500 rows and up to
 250,000 characters. Send `{"csv_text":"..."}` to `POST /api/logs/csv/preview`,
 then to `POST /api/logs/csv` after review. Correct ambiguous names and invalid
 rows before saving. CSV uses indexed names and aliases only. Unknown items, including close
 spellings, are marked unresolved and shown before import. Saving revalidates the
 entire file and commits import IDs and logs together. Deleting a log leaves its
 import ID reserved. The 28-day download is a personal report of saved values,
-including corrected weights. Its columns differ from the import template.
+including corrected weights. Its final column, `exercise`, contains the current
+catalogue name for linked sessions and stays blank for all other rows.
+Its columns differ from the import template.
 
 ## Experiments
 

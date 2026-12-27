@@ -14,7 +14,7 @@ from database import SessionLocal
 from domain.dates import within_days
 from domain.exercises import SESSION_DETAILS
 from domain.resolver import ConfirmFood, select_entry
-from models import ExerciseLog, FoodLog, ImportedRow
+from models import Exercise, ExerciseLog, FoodLog, ImportedRow
 
 router = APIRouter(prefix="/api/logs", tags=["Personal logs"])
 COLUMNS = ["import_id", "date", "type", "food", "duration_min", "rpe"]
@@ -79,7 +79,7 @@ def inspect_upload(db, user_id, text):
         try:
             record = parse_row(row, user_id, db)
         except ConfirmFood:
-            errors.append({"line": line, "message": "Ambiguous food. Choose a unique name."})
+            errors.append({"line": line, "message": "Choose a unique food name and specify the total weight in grams."})
             continue
         except ValueError:
             errors.append({"line": line, "message": "Check date, type, food or training values."})
@@ -109,6 +109,12 @@ def save(upload: Upload, account: CurrentAccount):
         raise HTTPException(409, "Import conflict. Review the file again.") from exc
 
 
+def _spreadsheet_label(value):
+    if value and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
+
+
 @router.get("/export.csv")
 def export(account: CurrentAccount, start: date, end: date):
     """Report the selected user's saved values, including manually confirmed weights."""
@@ -117,21 +123,23 @@ def export(account: CurrentAccount, start: date, end: date):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
     writer.writerow(["date", "type", "food", "grams", "kcal", "protein_g", "carb_g",
-                     "duration_min", "rpe", "session_type", "source", *SESSION_DETAILS])
+                     "duration_min", "rpe", "session_type", "source", *SESSION_DETAILS, "exercise"])
     with SessionLocal() as db:
-        for model, column in [(FoodLog, FoodLog.logged_at), (ExerciseLog, ExerciseLog.performed_at)]:
-            stmt = select(model).where(model.user_id == account.id,
-                within_days(column, start, end)).order_by(column, model.id)
-            for log in db.scalars(stmt):
-                if isinstance(log, FoodLog):
-                    label = log.raw_text
-                    if label.lstrip().startswith(("=", "+", "-", "@")):
-                        label = "'" + label
-                    writer.writerow([log.logged_at[:10], "food", label, log.quantity_g,
-                                     log.kcal, log.protein_g, log.carb_g, "", "", "", ""] + [""] * len(SESSION_DETAILS))
-                else:
-                    writer.writerow([log.performed_at[:10], "exercise", "", "", "", "", "",
-                                     log.duration_min, log.rpe, log.session_type, log.source,
-                                     *(getattr(log, field) for field in SESSION_DETAILS)])
+        foods = select(FoodLog).where(
+            FoodLog.user_id == account.id, within_days(FoodLog.logged_at, start, end)
+        ).order_by(FoodLog.logged_at, FoodLog.id)
+        for log in db.scalars(foods):
+            writer.writerow([log.logged_at[:10], "food", _spreadsheet_label(log.raw_text),
+                             log.quantity_g, log.kcal, log.protein_g, log.carb_g]
+                            + [""] * (5 + len(SESSION_DETAILS)))
+
+        sessions = select(ExerciseLog, Exercise.name).outerjoin(
+            Exercise, ExerciseLog.exercise_id == Exercise.id
+        ).where(ExerciseLog.user_id == account.id, within_days(ExerciseLog.performed_at, start, end)
+        ).order_by(ExerciseLog.performed_at, ExerciseLog.id)
+        for log, name in db.execute(sessions):
+            writer.writerow([log.performed_at[:10], "exercise", "", "", "", "", "",
+                             log.duration_min, log.rpe, log.session_type, log.source,
+                             *(getattr(log, field) for field in SESSION_DETAILS), _spreadsheet_label(name)])
     return Response(stream.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="personal-logs.csv"'})

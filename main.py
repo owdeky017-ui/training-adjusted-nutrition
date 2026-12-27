@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
 from sqlalchemy import delete, func, select
 
@@ -136,13 +136,16 @@ class ExerciseInput(BaseModel):
     distance_km: float | None = Field(default=None, strict=True, ge=0.001, le=1000, multiple_of=0.001)
     workout_kcal: int | None = Field(default=None, strict=True, ge=0, le=20000)
 
-    @model_validator(mode="after")
-    def check_activity_fields(self):
-        if self.session_type != "strength" and any(v is not None for v in (self.sets, self.reps, self.weight_kg)):
-            raise ValueError("Sets, reps and weight require strength training.")
-        if self.distance_km is not None and self.session_type not in ("running", "cycling"):
-            raise ValueError("Distance requires running or cycling.")
-        return self
+    @field_validator("sets", "reps", "weight_kg", "distance_km")
+    @classmethod
+    def check_activity_field(cls, value, info: ValidationInfo):
+        # session_type is validated first. Keep 422 errors attached to the offending field.
+        kind = info.data.get("session_type")
+        if value is not None and kind is not None:
+            allowed = ("running", "cycling") if info.field_name == "distance_km" else ("strength",)
+            if kind not in allowed:
+                raise ValueError("Field incompatible with session type.")
+        return value
 
 
 def _parse_date(value):

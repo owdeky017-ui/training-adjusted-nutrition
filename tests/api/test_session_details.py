@@ -68,7 +68,7 @@ def test_invalid_activity_details_are_rejected_before_writing(client, summary):
 
 
 def test_csv_keeps_exercise_energy_separate_from_food_and_exports_details(client):
-    strength = {**SESSION, "session_type": "strength", "sets": 3, "reps": 5,
+    strength = {**SESSION, "session_type": "strength", "exercise_id": 1, "sets": 3, "reps": 5,
                 "weight_kg": 62.25, "workout_kcal": 170}
     run = {**SESSION, "session_type": "running", "distance_km": 5.125}
     client.post("/api/exercise", json=strength).raise_for_status()
@@ -76,7 +76,41 @@ def test_csv_keeps_exercise_energy_separate_from_food_and_exports_details(client
     client.post("/api/food", json={"on_date": DAY, "raw_text": "100g oats"}).raise_for_status()
     response = client.get("/api/logs/export.csv", params={"start": DAY, "end": DAY})
     food, lift, cardio = csv.DictReader(io.StringIO(response.text))
+    assert lift["exercise"] == "Barbell Squat"
+    assert food["exercise"] == cardio["exercise"] == ""
+    assert all(None not in row and None not in row.values() for row in (food, lift, cardio))
     assert food["kcal"] and food["workout_kcal"] == ""
     assert lift["kcal"] == "" and lift["workout_kcal"] == "170"
     assert (lift["sets"], lift["reps"], lift["weight_kg"], lift["volume_load"]) == ("3", "5", "62.25", "933.75")
     assert cardio["distance_km"] == "5.125" and cardio["sets"] == ""
+
+
+@pytest.mark.parametrize("kind,field,value", [
+    ("running", "distance_km", 5.1), ("cycling", "distance_km", 10.2),
+    ("strength", "weight_kg", 29.99), ("strength", "weight_kg", 57.35),
+])
+def test_decimal_values_and_24_minutes_round_trip(client, summary, kind, field, value):
+    body = {**SESSION, "session_type": kind, "duration_min": 24, field: value}
+    client.post("/api/exercise", json=body).raise_for_status()
+    row, = summary(DAY)["exercise_logs"]
+    assert (row[field], row["duration_min"], row["session_rpe"]) == (value, 24, 144)
+
+
+@pytest.mark.parametrize("kind,field", [("cycling", "sets"), ("basketball", "reps"),
+                                         ("running", "weight_kg"), ("strength", "distance_km")])
+def test_incompatible_fields_get_safe_field_level_errors(client, kind, field):
+    response = client.post("/api/exercise", json={**SESSION, "session_type": kind, field: 3})
+    assert response.status_code == 422
+    assert response.json()["fields"] == [field]
+    assert "3" not in response.json()["detail"]
+
+
+def test_csv_escapes_external_exercise_names(client, session):
+    from models import Exercise
+
+    session.get(Exercise, 1).name = "=Example, external"
+    session.commit()
+    client.post("/api/exercise", json={**SESSION, "exercise_id": 1}).raise_for_status()
+    report = client.get("/api/logs/export.csv", params={"start": DAY, "end": DAY})
+    row, = csv.DictReader(io.StringIO(report.text))
+    assert row["exercise"] == "'=Example, external"

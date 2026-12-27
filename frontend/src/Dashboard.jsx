@@ -108,10 +108,15 @@ function SessionDetails({ row }) {
   </>
 }
 
+function sessionLabel(row) {
+  return sessionTypes[row.session_type] ?? 'Type not recorded'
+}
+
 function Logs({ data, refresh }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   async function remove(path) {
+    setError('')
     setBusy(true)
     try {
       await request(path, {method:'DELETE'})
@@ -134,12 +139,12 @@ function Logs({ data, refresh }) {
         {data.exercise_logs.length ? <ul className="training-records">
           {data.exercise_logs.map(row => <li className="training-record" key={row.id}>
             <div className="exercise-row">
-              {row.exercise ? <ExerciseDetails exercise={row.exercise}/> : <strong>{sessionTypes[row.session_type] ?? 'Type not recorded'}</strong>}
+              {row.exercise ? <ExerciseDetails exercise={row.exercise}/> : <strong>{sessionLabel(row)}</strong>}
               <button className="btn-del" aria-label={'Delete exercise ' + row.id} disabled={busy}
                 onClick={() => remove('/exercise/' + row.id)}>×</button>
             </div>
             <p className="meta">
-              {row.exercise && (sessionTypes[row.session_type] ?? 'Type not recorded') + ' · '}
+              {row.exercise && sessionLabel(row) + ' · '}
               {sessionSources[row.source] ?? 'Source not recorded'}
             </p>
             <SessionDetails row={row}/>
@@ -161,21 +166,32 @@ function shift(day, delta) {
   return d.toISOString().slice(0,10)
 }
 
+function validDashboardDay(value) {
+  // The earliest 28-day trend point also needs 27 days of training history.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-02-24') return false
+  const parsed = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value
+}
+
 export default function Dashboard({ context }) {
   const [day, setSelectedDay] = useState(() => {
     const initial = new URLSearchParams(location.search).get('on_date')
-    return /^\d{4}-\d{2}-\d{2}$/.test(initial) ? initial : context.default_date
+    return validDashboardDay(initial) ? initial : context.default_date
   })
   const [data, setData] = useState(null)
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   function setDay(value) {
-    // Keep a manually selected training day when the dashboard is reopened.
-    const url = new URL(location.href)
-    url.searchParams.set('on_date', value)
-    history.replaceState(history.state, '', url)
-    setSelectedDay(value)
+    if (validDashboardDay(value)) setSelectedDay(value)
   }
+  useEffect(() => {
+    // Replace invalid deep links so refresh and retry agree with the date shown.
+    const url = new URL(location.href)
+    if (url.searchParams.has('on_date') || day !== context.default_date) {
+      url.searchParams.set('on_date', day)
+      history.replaceState(history.state, '', url)
+    }
+  }, [day, context.default_date])
   function refresh() { setRevision(n => n+1) }
   useEffect(() => {
     window.addEventListener('profile-updated', refresh)

@@ -147,3 +147,70 @@ def test_historical_weight_and_score_are_not_reinterpreted(summary, session):
         assert entry["evidence"]["weight_source"] == "Not recorded"
         assert entry["confidence"] is None
         assert session.get(FoodLog, entry["id"]).confidence is not None
+
+
+@pytest.mark.parametrize("text,name,label,weight,total", [
+    ("2 bananas", "bananas", "1 medium", 120, 240),
+    ("2 apples", "apples", "1 medium", 150, 300),
+    ("2 eggs", "eggs", "1 egg", 50, 100),
+    ("two eggs", "eggs", "2 eggs", 100, 100),
+    ("half a banana", "banana", "1 medium", 120, 60),
+    ("2 chicken breasts", "chicken breasts", "1 breast", 120, 240),
+])
+def test_count_uses_item_reference_in_preview_save_and_csv(
+        client, session, summary, text, name, label, weight, total):
+    session.add(Food(name=name.title(), name_norm=name, source="fixture", source_id="count",
+                     serving_label=label, serving_g=weight, kcal_100g=80))
+    session.commit()
+    data = {"raw_text": text, "on_date": DAY}
+    preview = client.post("/api/food/preview", json=data).json()
+    assert not preview["needs_confirmation"]
+    assert preview["entry"]["quantity_g"] == total
+    result = client.post("/api/food", json=data).json()
+    assert result["evidence"]["weight_source"] == "Estimated by item count"
+    csv = f"import_id,date,type,food,duration_min,rpe\na1,{DAY},food,{text},,\n"
+    client.post("/api/logs/csv", json={"csv_text": csv}).raise_for_status()
+    rows = summary()["food_logs"]
+    assert len(rows) == 2
+    for row in rows:
+        assert (row["quantity_g"], row["kcal"], row["portion_source"]) == (total, total * 0.8, "item_count")
+
+
+@pytest.mark.parametrize("label,grams", [("1 serving", 40), ("1 bowl", 180), ("100 g", 100),
+                                         (None, None), ("1 medium", None)])
+def test_bare_count_without_a_unit_reference_requires_total_grams(client, session, summary, label, grams):
+    food = session.get(Food, 3)
+    food.serving_label, food.serving_g = label, grams
+    session.commit()
+    data = {"raw_text": "2 oats", "on_date": DAY}
+    preview = client.post("/api/food/preview", json=data).json()
+    assert preview["needs_confirmation"] and preview["entry"]["food_id"] is None
+    candidate, = preview["candidates"]
+    assert candidate["quantity_g"] is None and candidate["kcal"] is None
+    assert client.post("/api/food", json=data).status_code == 409
+    csv = f"import_id,date,type,food,duration_min,rpe\na1,{DAY},food,2 oats,,\n"
+    report = client.post("/api/logs/csv/preview", json={"csv_text": csv}).json()
+    assert "grams" in report["errors"][0]["message"]
+    assert not summary()["food_logs"]
+    client.post("/api/food", json={**data, "food_id": 3, "quantity_g": 65}).raise_for_status()
+    saved, = summary()["food_logs"]
+    assert (saved["quantity_g"], saved["portion_source"]) == (65, "manual")
+
+
+@pytest.mark.parametrize("text,key", [("2% milk", "2 milk"), ("7 Up", "7 up")])
+def test_numeric_product_names_keep_their_full_key(session, text, key):
+    from domain.resolver import preview
+
+    session.add(Food(name=text, name_norm=key, source="fixture", source_id="numeric",
+                     serving_label="1 glass", serving_g=200))
+    item = preview(session, text)["entry"]
+    assert (item["name"], item["quantity_g"]) == (text, 200)
+
+
+@pytest.mark.parametrize("text", ["0 eggs", "-2 eggs", "2001 eggs"])
+def test_invalid_item_count_cannot_fall_back_to_one_egg(client, session, text):
+    session.add(Food(name="Eggs", name_norm="eggs", source="fixture", source_id="egg",
+                     serving_label="1 egg", serving_g=50))
+    session.commit()
+    preview = client.post("/api/food/preview", json={"raw_text": text}).json()
+    assert not preview["candidates"] and not preview["entry"]["food_id"]

@@ -111,6 +111,10 @@ The legacy form and CSV format continue to support general sessions.
 
 Choose a session type in the React form (general, strength, running, cycling,
 basketball or other). Minutes and perceived effort apply to the entire session.
+The React and legacy forms accept whole minutes from 5 to 600. The API and CSV
+import still accept positive durations up to 600 minutes. A 24-minute run at
+RPE 6 adds 144 units, regardless of distance.
+
 An optional exercise describes that session. Adding its reference contributes
 no extra load. For example, basketball for 60 minutes at RPE 7 and strength
 for 30 minutes at RPE 6 add 420 + 180 units on the selected day.
@@ -144,8 +148,9 @@ A 30-minute session at RPE 6 contributes 180 units to the load windows.
 Reported workout energy is a separate value. Only food contributes to recorded
 intake. Volume, distance and reported energy have no effect on nutrition targets.
 Only available details appear in the session response. The CSV report includes
-all six detail columns and leaves missing cells empty. The six-column import
-format still accepts general sessions.
+all six detail columns and appends the linked exercise name in `exercise`.
+Food rows and sessions without a link leave that cell empty. The six-column
+import format still accepts general sessions.
 
 ### Stage 2.3.1 · Add the Free Exercise DB text catalogue
 
@@ -180,7 +185,8 @@ example, search for `barbell squat` to compare the original example with the
 labelled Free Exercise DB entry. Try `dumbbell chest` and save **Dumbbell
 Bench Press**. Search and linked log responses include `catalogue` for these
 imports. The session's own `source` still describes how the user recorded it.
-The existing picker shows up to 20 results. A separate detail page is planned.
+The existing picker suggests narrowing the search when it shows 20 results.
+A separate detail page is planned.
 
 ## Remaining nutrients
 
@@ -255,7 +261,9 @@ for Node setup, the optional development proxy, local PostgreSQL and demo steps.
 `GET /api/context` loads account and date information. `POST /api/food/preview`
 returns an automatic resolution or options for review. For example, the demo
 uses 180 g for `1 bowl of rice` and 100 g for `1 cup of broccoli`. Both use
-the selected food's reference portion. The log shows
+the selected food's reference portion. In the demo, `2 bananas` uses two
+120 g medium bananas. For `2 oats`, enter the total grams or keep the entry
+unresolved because a serving of oats has no per-item weight. The log shows
 [identification, weight source and relevant warnings](docs/stage-one.md#interpreting-food-records).
 The old confidence percentages have been retired. The React dashboard
 previews CSV text at `POST /api/logs/csv/preview`, saves at `POST /api/logs/csv`
