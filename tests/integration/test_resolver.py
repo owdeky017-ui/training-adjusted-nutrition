@@ -108,3 +108,39 @@ def test_invalid_weight_never_becomes_a_suggested_or_default_serving(session, te
 @pytest.mark.parametrize("text", ["0 bowls of oats", "501 bowls of oats", "0.0001 cups of oats"])
 def test_portion_conversion_cannot_bypass_weight_bounds(session, text):
     assert preview(session, text)["entry"]["method"] == "unresolved"
+
+
+@pytest.mark.parametrize("name", ["egg whites", "egg rolls", "egg boiled"])
+def test_egg_prefix_stays_in_the_food_name(session, name):
+    rest = name.split()[1]
+    session.add_all([
+        Food(name=label.title(), name_norm=label, source="fixture", source_id=label,
+             serving_label="1 egg", serving_g=50) for label in (name, rest)
+    ])
+    item = resolve(session, "3 " + name)
+    assert (item["matched_key"], item["name"], item["quantity_g"]) == (name, name.title(), 150)
+
+
+@pytest.mark.parametrize("article,name,label,grams", [
+    ("an", "egg", "1 egg", 50), ("an", "apple", "1 medium", 150), ("a", "banana", "1 medium", 120),
+])
+def test_half_with_an_article_uses_the_food_reference(session, article, name, label, grams):
+    session.add(Food(name=name.title(), name_norm=name, source="fixture", source_id=name,
+                     serving_label=label, serving_g=grams))
+    item = resolve(session, f"half {article} {name}")
+    assert (item["matched_key"], item["quantity_g"]) == (name, grams / 2)
+
+
+@pytest.mark.parametrize("raw,grams", [
+    ("oats", 0), ("oats", 100001), ("0.1g oats", 0.099), ("100000g oats", 100000.01),
+    ("0 bowls of oats", 75), ("501 bowls of oats", 50),
+])
+def test_manual_selection_checks_both_weights_before_rounding(session, raw, grams):
+    from domain.resolver import ConfirmFood, log_food, select_entry
+
+    selection = {"food_id": 3, "quantity_g": grams}
+    with pytest.raises(ConfirmFood):
+        select_entry(session, raw, **selection)
+    with pytest.raises(ConfirmFood):
+        log_food(session, 1, raw, "2026-12-27T12:00:00", **selection)
+    assert not session.new
