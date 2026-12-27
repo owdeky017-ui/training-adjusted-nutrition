@@ -176,8 +176,10 @@ installing Playwright Chromium. See the [verification guide](docs/stage-one.md)
 for Node setup, the optional development proxy, local PostgreSQL and demo steps.
 
 `GET /api/context` loads account and date information. `POST /api/food/preview`
-returns an automatic resolution or options for review. Each food record shows
-[identification, weight source and nutrient availability](docs/stage-one.md#interpreting-food-records).
+returns an automatic resolution or options for review. For example, the demo
+uses 180 g for `1 bowl of rice` and 100 g for `1 cup of broccoli`. Both use
+the selected food's reference portion. The log shows
+[identification, weight source and relevant warnings](docs/stage-one.md#interpreting-food-records).
 The old confidence percentages have been retired. The React dashboard
 previews CSV text at `POST /api/logs/csv/preview`, saves at `POST /api/logs/csv`
 and exports a separate report from `GET /api/logs/export.csv`.

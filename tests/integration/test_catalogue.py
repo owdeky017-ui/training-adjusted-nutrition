@@ -1,5 +1,6 @@
 from sqlalchemy import func, select
 
+from domain.resolver import resolve
 from models import Food, FoodLog
 from scripts.import_catalogue import import_rows
 
@@ -14,4 +15,5 @@ def test_repeated_batch_preserves_meals_and_rejects_bad_units(session):
         missing_or_invalid=1, out_of_range=1)
     assert import_rows(session, "off", batch)["duplicates"] == 1
     assert session.scalar(select(Food.brand).where(Food.source_id == "001")) == "A"
+    assert resolve(session, "Grain")["evidence"]["weight_source"] == "100 g fallback"
     assert session.scalar(select(func.count()).select_from(FoodLog)) == before

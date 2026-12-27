@@ -9,7 +9,7 @@ DAY = "2026-12-20"
 
 @pytest.mark.parametrize("text,source,label", [
     ("200g chicken breast", "explicit", "Entered weight"),
-    ("two slices wholemeal bread", "portion", "Portion estimate"),
+    ("two slices wholemeal bread", "food_portion", "Food-specific portion"),
     ("porridge oats", "serving", "Default serving"),
 ])
 def test_evidence_survives_reload(client, session, summary, text, source, label):
@@ -40,8 +40,59 @@ def test_zero_is_data_and_missing_values_are_named(client, session, summary):
     assert saved["fat_g"] == 0
     assert saved["evidence"] == preview["evidence"] == {
         "identification": "Alias", "weight_source": "100 g fallback",
-        "available": 3, "total": 4, "missing": ["protein"],
+        "available": 3, "total": 4, "missing": ["protein"], "missing_targets": ["protein"],
     }
+    assert summary()["today"]["incomplete_food_count"] == 1
+
+
+def test_fat_only_gap_does_not_invalidate_targets(client, session, summary):
+    session.get(Food, 3).fat_100g = None
+    session.commit()
+    client.post("/api/food", json={"raw_text": "oats", "on_date": DAY}).raise_for_status()
+    data = summary()
+    saved, = data["food_logs"]
+    assert saved["evidence"]["missing"] == ["fat"]
+    assert saved["evidence"]["missing_targets"] == []
+    assert data["today"]["incomplete_food_count"] == 0
+    assert data["series"][-1]["incomplete_food_count"] == 0
+
+
+def test_portion_depends_on_selected_food_and_preserves_edits(client, session, summary):
+    oats = session.get(Food, 3)
+    oats.serving_g, oats.serving_label = 100, "1 cup"
+    session.add(Food(name=oats.name, name_norm=oats.name_norm, source="fixture",
+                     source_id="another", serving_g=130, serving_label="1 cup", kcal_100g=200))
+    session.commit()
+    payload = {"raw_text": "two cups of porridge oats", "on_date": DAY}
+    preview = client.post("/api/food/preview", json=payload).json()
+    assert preview["needs_confirmation"]
+    assert [item["quantity_g"] for item in preview["candidates"]] == [200, 260]
+    assert summary()["food_logs"] == []
+    payload.update(food_id=preview["candidates"][1]["food_id"], quantity_g=260)
+    client.post("/api/food", json=payload).raise_for_status()
+    saved, = summary()["food_logs"]
+    assert (saved["kcal"], saved["portion_source"]) == (520, "food_portion")
+    response = client.post("/api/food", json={**payload, "quantity_g": 175}).json()
+    assert (response["kcal"], response["portion_source"]) == (350, "manual")
+
+
+def test_csv_uses_food_specific_portions(client, session, summary):
+    oats = session.get(Food, 3)
+    oats.serving_g, oats.serving_label = 100, "1 cup"
+    session.commit()
+    text = "import_id,date,type,food,duration_min,rpe\na1,2026-12-20,food,2 cups of oats,,\n"
+    client.post("/api/logs/csv", json={"csv_text": text}).raise_for_status()
+    saved, = summary()["food_logs"]
+    assert (saved["quantity_g"], saved["portion_source"]) == (200, "food_portion")
+
+
+def test_unsupported_container_cannot_be_confirmed_as_a_default(client, summary):
+    data = {"raw_text": "2 cans of oats", "on_date": DAY}
+    preview = client.post("/api/food/preview", json=data).json()
+    assert preview["candidates"] == [] and preview["entry"]["method"] == "unresolved"
+    response = client.post("/api/food", json={**data, "food_id": 3, "quantity_g": 40})
+    assert response.status_code == 409
+    assert summary()["food_logs"] == []
 
 
 def test_confirmation_does_not_turn_estimated_grams_into_a_measurement(client, summary):

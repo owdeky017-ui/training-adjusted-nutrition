@@ -31,7 +31,7 @@ def test_context_changes_and_validation_omits_raw_values(client):
 @pytest.mark.parametrize("text,method,weight", [
     ("200g chicken breast grilled", "exact", "explicit"),
     ("200g chicken breast", "alias", "explicit"),
-    ("2 slices wholemeal bread", "alias", "portion"),
+    ("2 slices wholemeal bread", "alias", "food_portion"),
 ])
 def test_automatic_entry_preserves_resolution(client, summary, text, method, weight):
     data = {"raw_text": text, "on_date": "2026-12-20"}

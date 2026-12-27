@@ -48,7 +48,9 @@ function Trend({ series }) {
 function Targets({ today }) {
   const load = today.load
   return <>
-    {today.incomplete_food_count > 0 && <p className="notice" role="status">{today.incomplete_food_count} incomplete food entries. Totals are provisional.</p>}
+    {today.incomplete_food_count > 0 && <p className="notice" role="status">
+      {today.incomplete_food_count} incomplete food {today.incomplete_food_count === 1 ? 'entry' : 'entries'}. Totals are provisional.
+    </p>}
     {today.false_green && <p className="notice">Protein is {today.fixed_deviation.protein_g.status} against the fixed target
       {' '}but {today.deviation.protein_g.remaining} g below the dynamic target.</p>}
     <div className="grid-4">
@@ -73,7 +75,7 @@ function Targets({ today }) {
 }
 
 function FoodRecord({ row, busy, onRemove }) {
-  const { identification, weight_source, available, total, missing } = row.evidence
+  const { identification, weight_source, missing_targets } = row.evidence
   return <li className="food-record">
     <div className="food-title">
       <strong>{row.name || row.raw_text}</strong>
@@ -81,13 +83,14 @@ function FoodRecord({ row, busy, onRemove }) {
       <button className="btn-del" aria-label={'Delete food ' + row.id} disabled={busy} onClick={onRemove}>×</button>
     </div>
     {row.name && <div className="food-raw">Entered as “{row.raw_text}”</div>}
-    <dl className="food-evidence">
-      <div><dt>Identification</dt><dd>{identification}</dd></div>
-      <div><dt>Weight source</dt><dd>{weight_source}</dd></div>
-      <div><dt>Nutrient data</dt><dd className={missing.length ? 'partial' : 'complete'}>{available}/{total} available</dd></div>
-    </dl>
-    {available > 0 && <div className="food-macros">{row.kcal ?? '–'} kcal · Protein {row.protein_g ?? '–'} g · Carbs {row.carb_g ?? '–'} g · Fat {row.fat_g ?? '–'} g</div>}
-    {missing.length > 0 && <div className="food-missing">Missing {missing.join(', ')}</div>}
+    {row.method === 'unresolved' ? <div className="food-missing">{identification}</div> : <>
+      <dl className="food-evidence">
+        <div><dt>Identification</dt><dd>{identification}</dd></div>
+        <div><dt>Weight source</dt><dd>{weight_source}</dd></div>
+      </dl>
+      <div className="food-macros">{row.kcal ?? '–'} kcal · Protein {row.protein_g ?? '–'} g · Carbs {row.carb_g ?? '–'} g · Fat {row.fat_g ?? '–'} g</div>
+      {missing_targets.length > 0 && <div className="food-missing">Missing {missing_targets.join(', ')}</div>}
+    </>}
   </li>
 }
 

@@ -56,6 +56,7 @@ def test_duplicate_import_preserves_one_record_per_source(seeded_db, sample_page
         records = db.scalars(select(Food).where(Food.source_id == "987654")).all()
         assert sorted(row.source for row in records) == ["usda_foundation", "usda_sr"]
         assert all(row.kcal_100g == 120 for row in records)
+        assert all(row.serving_g is None and row.serving_label is None for row in records)
 
 
 def test_second_source_network_error_rolls_back_first_source(seeded_db, sample_page, monkeypatch, capsys):

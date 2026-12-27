@@ -318,13 +318,13 @@
                 <button class="btn-del" onclick="deleteFood(${r.id})" aria-label="Delete food ${r.id}">&times;</button>
               </div>
               ${r.name ? `<div class="food-raw">Entered as “${esc(r.raw_text)}”</div>` : ""}
+              ${r.method === "unresolved" ? `<div class="food-missing">${esc(info.identification)}</div>` : `
               <dl class="food-evidence">
                 <div><dt>Identification</dt><dd>${esc(info.identification)}</dd></div>
                 <div><dt>Weight source</dt><dd>${esc(info.weight_source)}</dd></div>
-                <div><dt>Nutrient data</dt><dd class="${info.missing.length ? 'partial' : 'complete'}">${info.available}/${info.total} available</dd></div>
               </dl>
-              ${info.available ? `<div class="food-macros">${nutrientValue(r.kcal)} kcal · Protein ${nutrientValue(r.protein_g)} g · Carbs ${nutrientValue(r.carb_g)} g · Fat ${nutrientValue(r.fat_g)} g</div>` : ""}
-              ${info.missing.length ? `<div class="food-missing">Missing ${esc(info.missing.join(", "))}</div>` : ""}
+              <div class="food-macros">${nutrientValue(r.kcal)} kcal · Protein ${nutrientValue(r.protein_g)} g · Carbs ${nutrientValue(r.carb_g)} g · Fat ${nutrientValue(r.fat_g)} g</div>
+              ${info.missing_targets.length ? `<div class="food-missing">Missing ${esc(info.missing_targets.join(", "))}</div>` : ""}`}
             </li>`;
           }).join("")
         : '<li class="meta">No food logged on this date.</li>';

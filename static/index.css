@@ -105,13 +105,12 @@ th { color: var(--muted); font-weight: 600; }
 .food-raw, .food-macros, .food-missing { font-size: .78rem; }
 .food-raw, .food-evidence dt { color: var(--muted); }
 .food-evidence {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
   background: var(--bg); margin: 8px 0; padding: 8px 10px; border-radius: 8px;
 }
 .food-evidence dt { font-size: .73rem; }
 .food-evidence dd { margin: 2px 0 0; font-size: .79rem; font-weight: 600; }
-.food-evidence .complete { color: var(--green); }
-.food-evidence .partial, .food-missing { color: var(--amber); }
+.food-missing { color: var(--amber); }
 @media (max-width: 430px) {
   .food-evidence { grid-template-columns: 1fr; gap: 4px; }
   .food-evidence div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }

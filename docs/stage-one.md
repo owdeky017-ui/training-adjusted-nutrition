@@ -72,8 +72,25 @@ Both dashboards use the same evidence for each saved entry.
 | Field | Interpretation |
 | --- | --- |
 | Identification | Standard name, alias, user confirmation or unresolved text. |
-| Weight source | Entered grams or kilograms, a portion estimate, a default serving, the 100 g fallback or an edited weight. Confirming a suggested weight retains its source. |
-| Nutrient data | Number of available values out of four, with missing fields named. Zero is a valid value. Coverage does not establish accuracy. Daily targets still use energy, protein and carbohydrate. |
+| Weight source | Entered grams or kilograms, a food-specific portion, a generic portion estimate, a default serving, the 100 g fallback or an edited weight. Confirming a suggested weight retains its source. |
+| Warnings | Only missing energy, protein or carbohydrate affects daily targets. Missing fat displays a dash. Unresolved entries retain the input and a single status. Both dashboards count an incomplete entry once. |
+
+Parse a count and unit first, then calculate each candidate's weight. When the
+unit agrees with the serving label, scale the reference grams by the requested
+count divided by the reference count. In the demo, two bowls of rice use
+2 × 180 g. A cup of rice has no matching reference and uses the generic
+cup estimate. Units such as cans require a matching label. Without a usable
+weight, the entry can be kept as unresolved. Explicit weights take precedence.
+
+Without a quantity, use the food's default serving or fall back to 100 g.
+Both USDA import paths leave absent serving metadata empty. The old API importer
+wrote 100 and "100 g" into the two serving fields for USDA Foundation and SR
+foods. New resolutions treat that exact pair as a fallback. A 100 g serving
+labelled "1 cup" remains a genuine reference. Existing logs keep their stored values.
+
+The API retains four-field coverage diagnostics in `evidence` and returns
+`missing_targets` for the three daily target fields. Zero is a valid value.
+The dashboards omit the repeated coverage count.
 
 Revision 0005 stores the source separately so later catalogue changes do not
 alter the explanation. Existing weights with an unknown source display
@@ -81,7 +98,7 @@ alter the explanation. Existing weights with an unknown source display
 
 The midpoint requirement FR-08 proposed an overall confidence score. Its
 original fixed values had no calibration dataset. This revision replaces
-that presentation with the three fields above. The API keeps a nullable
+that presentation with the explanations above. The API keeps a nullable
 `confidence` key for compatibility. New records have no score, including
 unresolved items. Historical values remain untouched in SQLite and are
 excluded from API results. The earlier implementation is available at

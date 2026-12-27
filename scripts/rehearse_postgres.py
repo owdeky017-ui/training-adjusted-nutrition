@@ -99,6 +99,13 @@ def exercise_backend(engine):
         log = client.get("/api/summary?on_date=2026-11-28").json()["food_logs"]
         added = max(log, key=lambda x: x["id"])
         client.delete(f"/api/food/{added['id']}").raise_for_status()
+        for text, grams in [("1 bowl of white rice cooked", 180), ("1 cup of broccoli steamed", 100)]:
+            response = client.post("/api/food/preview", json={"raw_text": text})
+            response.raise_for_status()
+            candidates = response.json()["candidates"]
+            # A larger catalogue can introduce more candidates for the same name.
+            assert any(item["quantity_g"] == grams and item["portion_source"] == "food_portion"
+                       for item in candidates)
         invalid = {"raw_text": "100g porridge oats", "food_id": 2_147_483_648, "quantity_g": 100}
         assert client.post("/api/food", json=invalid).status_code == 422
         exercise, = client.get("/api/exercises", params={"q": "barbell glutes"}).json()

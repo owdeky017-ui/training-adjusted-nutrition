@@ -7,8 +7,9 @@ async function shot(page, name) {
   }
 }
 async function foodShot(record, name) {
-  if (process.env.EVIDENCE_DIR) {
-    await record.screenshot({path:path.join(process.env.EVIDENCE_DIR, name + '.png')})
+  const directory = process.env.FOOD_EVIDENCE_DIR || process.env.EVIDENCE_DIR
+  if (directory) {
+    await record.screenshot({path:path.join(directory, name + '.png')})
   }
 }
 
@@ -53,7 +54,7 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
   const addedFood = legacy.locator('.food-record').filter({hasText:'200g chicken breast'})
   await expect(addedFood).toContainText('Alias')
   await expect(addedFood).toContainText('Entered weight')
-  await expect(addedFood).toContainText('4/4 available')
+  await expect(addedFood).not.toContainText('available')
   await expect(addedFood).not.toContainText('%')
   await legacy.getByText('My profile').click()
   await legacy.getByText('← Dashboard').click()
@@ -118,7 +119,7 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   const foodRecord = page.locator('.food-record').first()
   await expect(foodRecord).toContainText('Standard name')
   await expect(foodRecord).toContainText('Entered weight')
-  await expect(foodRecord).toContainText('4/4 available')
+  await expect(foodRecord).not.toContainText('available')
   await expect(foodRecord).toContainText('Carbs 0 g')
   await expect(foodRecord).not.toContainText('%')
   await foodShot(foodRecord, '08-entered-weight')
@@ -145,9 +146,9 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   await page.getByLabel('Food entry').fill('zzunlistedxyz')
   await page.getByText('Add Food').click()
   await page.getByText('Keep unresolved').click()
-  await expect(foodRecord).toContainText('0/4 available')
-  await expect(foodRecord).toContainText('No weight')
-  await expect(foodRecord).toContainText('Missing energy, protein, carbohydrate, fat')
+  await expect(foodRecord).toContainText('Unresolved')
+  await expect(foodRecord).not.toContainText(/available|No weight|Missing|Weight source/)
+  await expect(page.locator('.notice')).toContainText('1 incomplete food entry')
   await foodShot(foodRecord, '10-unresolved')
   await page.getByLabel(/^Delete food/).click()
   await expect(foodRecord).toHaveCount(0)
@@ -190,6 +191,33 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   await shot(page,'06-csv-retry')
 })
 
+
+test('one bowl and one cup use the selected food reference and survive reload', async ({page}) => {
+  await signIn(page)
+  await page.getByLabel('Dashboard date').fill('2026-12-19')
+  await expect(page.locator('.status-bar')).toContainText('2026-12-19')
+  const records = page.locator('.food-record')
+  for (const [text, grams, energy] of [
+    ['1 bowl of rice', '180 g', '234 kcal'],
+    ['1 cup of broccoli', '100 g', '35 kcal']
+  ]) {
+    await page.getByLabel('Food entry').fill(text)
+    await page.getByRole('button', {name:'Add Food'}).click()
+    const row = records.filter({hasText:text})
+    await expect(row.locator('.food-title')).toContainText(grams)
+    await expect(row).toContainText(energy)
+    await expect(row).toContainText('Food-specific portion')
+    await expect(row).not.toContainText(/available|Missing/)
+  }
+  await page.reload()
+  await expect(records).toHaveCount(2)
+  await expect(page.locator('.grid-4 .big').nth(1)).toContainText('269 /')
+  await expect(page.locator('.food-missing')).toHaveCount(0)
+  await foodShot(records.filter({hasText:'1 bowl of rice'}), '11-rice')
+  await page.setViewportSize({width:390,height:844})
+  await foodShot(records.filter({hasText:'1 cup of broccoli'}), '12-broccoli')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
 
 test('retry a failed read and avoid a duplicate write on a double click', async ({page}) => {
   await signIn(page)
