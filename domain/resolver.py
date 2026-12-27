@@ -41,6 +41,7 @@ IDENTIFICATION = {
 WEIGHT_SOURCES = {
     "explicit": "Entered weight",
     "food_portion": "Food-specific portion",
+    "item_count": "Estimated by item count",
     "portion": "Portion estimate",
     "serving": "Default serving",
     "fallback": "100 g fallback",
@@ -68,6 +69,7 @@ def food_result(record):
     return dict(record, confidence=None, evidence=describe_food(record))
 
 _WEIGHT_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(kg|grams?|g)\s+(.+)$", re.I)
+_COUNT_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+)|[a-z]+)\s+(?:a\s+)?([a-z].*)", re.I)
 _PORTION_RE = re.compile(
     r"(?P<num>\d+(?:\.\d+)?|[a-z]+)\s+(?:a\s+)?(?P<unit>[a-z]+)(?:\s+(?:of\s+)?(?P<rest>.+))?",
     re.I,
@@ -111,8 +113,12 @@ def _portion_weight(row, portion):
     serving = _measure(row.serving_label or "")
     if serving and row.serving_g and row.serving_g > 0:
         reference_count, reference_unit, rest = serving
-        if reference_count > 0 and reference_unit == unit and not rest:
-            return count * row.serving_g / reference_count, "food_portion"
+        if reference_count > 0 and not rest:
+            if reference_unit == unit:
+                return count * row.serving_g / reference_count, "food_portion"
+            # A bare count means individual items, never bowls, packages or default servings.
+            if unit == "item" and reference_unit in {"medium", "egg", "piece", "breast", "fillet"}:
+                return count * row.serving_g / reference_count, "item_count"
     if unit in GENERIC_GRAMS:
         return count * GENERIC_GRAMS[unit], "portion"
     return None
@@ -179,8 +185,18 @@ def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None
     elif portion is not None:
         converted = _portion_weight(row, portion)
         if converted is None:
-            return None
-        grams, source = converted
+            if portion[1] != "item":
+                return None
+            if reviewed_grams is None:
+                # A selectable food with no guessed weight. Only a reviewed total can be saved.
+                return food_result(dict(
+                    raw_text=raw_text, matched_key=key, food_id=row.id, name=row.name, brand=row.brand,
+                    quantity_g=None, kcal=None, protein_g=None, carb_g=None, fat_g=None,
+                    method=method, portion_source=None,
+                ))
+            grams, source = reviewed_grams, "manual"
+        else:
+            grams, source = converted
     elif _has_serving(row):
         grams, source = row.serving_g, "serving"
     else:
@@ -204,7 +220,7 @@ def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None
     ))
 
 
-def _parse(raw_text):
+def _parse(session, raw_text):
     qty, rest = parse_quantity(raw_text)
     portion = None
     if qty is None:
@@ -215,16 +231,28 @@ def _parse(raw_text):
         if measure and measure[2]:
             count, unit, rest = measure
             portion = (count, unit)
+        elif match := _COUNT_RE.fullmatch(rest.strip()):
+            number, food = match.groups()
+            count = NUMBER_WORDS.get(number.lower()) if number.isalpha() else float(number)
+            if count is not None:
+                # Preserve actual product names such as "7 Up" before stripping a count.
+                if _matches(session, norm(rest), fuzzy=False)[0]:
+                    return None, None, norm(rest)
+                if count <= 0:
+                    return None, None, None
+                portion, rest = (count, "item"), food
     return qty, portion, norm(rest)
 
 
 def preview(session, raw_text, *, fuzzy=True):
-    qty, portion, key = _parse(raw_text)
+    qty, portion, key = _parse(session, raw_text)
     rows, method = _matches(session, key, fuzzy)
     candidates = [_entry(raw_text, key, row, method, qty, portion) for row in rows]
     # Never substitute a different unit or a default for an unsupported portion.
     candidates = [item for item in candidates if item is not None]
-    needs_confirmation = bool(candidates) and (len(rows) > 1 or method == "suggestion")
+    needs_confirmation = bool(candidates) and (
+        len(rows) > 1 or method == "suggestion" or candidates[0]["quantity_g"] is None
+    )
     unknown = _entry(raw_text, key, None, "unresolved", None, None)
     entry = candidates[0] if candidates and not needs_confirmation else unknown
     result = dict(entry=entry, candidates=candidates, needs_confirmation=needs_confirmation)
@@ -248,7 +276,7 @@ class ConfirmFood(ValueError):
 def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=False, *, fuzzy=True):
     """Record the identification decision separately from the weight source."""
     if unresolved:
-        return _entry(raw_text, _parse(raw_text)[2], None, "unresolved", None, None)
+        return _entry(raw_text, _parse(session, raw_text)[2], None, "unresolved", None, None)
     if food_id is None:
         options = preview(session, raw_text, fuzzy=fuzzy)
         if options["needs_confirmation"]:
@@ -257,7 +285,7 @@ def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=Fa
 
     # A user can choose a duplicate or correct a typo. Check the selected label
     # without fetching the catalogue again or accepting an unrelated ID.
-    qty, portion, key = _parse(raw_text)
+    qty, portion, key = _parse(session, raw_text)
     if key is None:
         raise ConfirmFood(WEIGHT_GUIDANCE)
     row = session.get(Food, food_id)
@@ -274,7 +302,7 @@ def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=Fa
     if not relevant:
         raise ConfirmFood("Food choices changed. Review the entry again.")
     entry = _entry(raw_text, key, row, "confirmed", qty, portion, reviewed_grams=quantity_g)
-    if entry is None:
+    if entry is None or entry["quantity_g"] is None:
         raise ConfirmFood("No weight for this portion. Enter the weight in grams.")
     return entry
 

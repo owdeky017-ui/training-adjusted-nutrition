@@ -59,13 +59,13 @@ export function FoodForm({ day, refresh }) {
         <select aria-label="Suggested foods" value={index} onChange={e => {
           const i = Number(e.target.value)
           setIndex(i)
-          setGrams(items[i].quantity_g)
+          setGrams(items[i].quantity_g ?? '')
         }}>
           {items.map((c,i) => <option value={i} key={c.food_id}>
-            {[c.name, c.brand, c.quantity_g + ' g (' + c.evidence.weight_source + ')'].filter(Boolean).join(' · ')}
+            {[c.name, c.brand, c.quantity_g == null ? 'Total weight required' : c.quantity_g + ' g (' + c.evidence.weight_source + ')'].filter(Boolean).join(' · ')}
           </option>)}
         </select>
-        <label>Grams <input type="number" value={grams} min=".1" max="100000" step=".1" required
+        <label>{item.quantity_g == null ? 'Total grams' : 'Grams'} <input type="number" value={grams} min=".1" max="100000" step=".1" required
           onChange={e => setGrams(e.target.value)}/></label>
         <button className="btn btn-primary" disabled={busy}>Confirm food</button>
       </> : <span role="status">{preview.notice || 'No food identified.'}</span>}
@@ -95,38 +95,32 @@ export function TrainingForm({ day, refresh }) {
   const fields = optionalFields(sessionType)
   const [exercise, setExercise] = useState(null)
   const [picking, setPicking] = useState(false)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
   function choose(item) {
     setExercise(item)
     setPicking(false)
     setMessage('')
   }
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
   async function submit(e) {
     e.preventDefault()
     if (busy || picking) return
     const form = e.currentTarget
-    const { minutes, rpe } = form.elements
-    for (const [field, label] of [[minutes,'minutes'], [rpe,'RPE']]) {
-      if (!field.validity.valid) {
-        field.focus()
-        return setMessage('Enter ' + field.min + '–' + field.max + ' ' + label + ' in steps of ' + field.step + '.')
-      }
-    }
-    const details = {}
-    for (const {name, label} of fields) {
+    const inputs = [{name:'minutes', label:'Minutes', key:'duration_min'}, {name:'rpe', label:'RPE'}, ...fields]
+    const values = {}
+    for (const {name, label, key = name} of inputs) {
       const input = form.elements[name]
       if (!input.validity.valid) {
         input.focus()
-        return setMessage(label + ' must be ' + input.min + '–' + input.max + ' in steps of ' + input.step + '.')
+        const step = input.step === '1' ? ' (whole numbers)' : ' in steps of ' + input.step
+        return setMessage(label + ' must be ' + input.min + '–' + input.max + step + '.')
       }
-      if (input.value !== '') details[name] = input.valueAsNumber
+      if (input.value !== '') values[key] = input.valueAsNumber
     }
     setBusy(true)
     try {
       const result = await post('/exercise', {
-        on_date: day, session_type: sessionType, exercise_id: exercise?.id,
-        duration_min: minutes.valueAsNumber, rpe: rpe.valueAsNumber, ...details
+        on_date: day, session_type: sessionType, exercise_id: exercise?.id, ...values
       })
       form.reset()
       setSessionType('general')
@@ -151,7 +145,7 @@ export function TrainingForm({ day, refresh }) {
       </label>
       <div className="training-inputs">
         <label>Minutes
-          <input type="number" name="minutes" min="5" max="600" step="5" required placeholder="e.g. 60" disabled={busy}/>
+          <input type="number" name="minutes" min="5" max="600" step="1" required placeholder="e.g. 60" disabled={busy}/>
         </label>
         <label>RPE
           <input type="number" name="rpe" min="1" max="10" step=".5" required placeholder="1–10" disabled={busy}/>

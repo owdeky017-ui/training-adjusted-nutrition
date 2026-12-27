@@ -157,7 +157,7 @@ test('phone registration, profile conflicts, meal review, training and CSV', asy
   await page.getByLabel(/^Delete food/).click()
   await expect(foodRecord).toHaveCount(0)
   await page.getByText('Add Session').click()
-  await expect(page.getByText(/Enter 5–600/)).toBeVisible()
+  await expect(page.getByText(/Minutes must be 5–600/)).toBeVisible()
   await page.getByLabel('Minutes').fill('60')
   await page.getByLabel('RPE',{exact:true}).fill('7')
   await page.getByText('Add Session').click()
@@ -506,4 +506,112 @@ test('combine exercise terms without reloading on spaces or selecting stale rows
   await page.getByRole('button', {name:'Retry search'}).click()
   await expect(buttons).toHaveCount(1)
   await expect(buttons).toContainText('Barbell Bench Press')
+})
+
+async function reviewShot(target, name) {
+  if (process.env.REVIEW_EVIDENCE_DIR) {
+    await target.screenshot({path:path.join(process.env.REVIEW_EVIDENCE_DIR, name + '.png')})
+  }
+}
+
+test('invalid calendar links recover while leap days remain selectable', async ({page}) => {
+  await signIn(page)
+  const days = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if (url.pathname === '/api/summary') days.push(url.searchParams.get('on_date'))
+  })
+  for (const day of ['2026-11-31', '2026-02-29', '0001-01-01', '2028-02-29']) {
+    const expected = day === '2028-02-29' ? day : '2026-11-28'
+    await page.goto('/ui/?on_date=' + day)
+    await expect(page.locator('.status-bar')).toContainText(expected)
+    await expect(page.getByLabel('Dashboard date')).toHaveValue(expected)
+    expect(new URL(page.url()).searchParams.get('on_date')).toBe(expected)
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  }
+  expect(days.every(day => ['2026-11-28', '2028-02-29'].includes(day))).toBe(true)
+})
+
+test('24-minute run survives reload and a successful delete clears the previous failure', async ({page}) => {
+  await signIn(page)
+  await page.getByLabel('Dashboard date').fill('2027-01-03')
+  await expect(page.locator('.status-bar')).toContainText('2027-01-03')
+  const form = page.locator('.training-form')
+  await form.getByLabel('Session type').selectOption('running')
+  const minutes = form.getByLabel('Minutes')
+  await form.getByLabel('RPE',{exact:true}).fill('6')
+  await form.getByLabel('Distance (km)').fill('5.1')
+  for (const invalid of ['4','24.5','601']) {
+    await minutes.fill(invalid)
+    await form.getByText('Add Session').click()
+    await expect(form.locator('.feedback')).toContainText('Minutes must be 5–600')
+  }
+  await minutes.fill('24')
+  await form.getByText('Add Session').click()
+  const record = page.locator('.training-record')
+  await expect(record).toContainText('Load 144')
+  await page.reload()
+  await expect(record).toContainText('5.1 km')
+  await expect(record).toContainText('24 min')
+  await expect(record).toContainText('Load 144')
+  await reviewShot(page.locator('section').filter({has:record}), '01-running-log')
+  await page.route('**/api/exercise/*', route =>
+    route.fulfill({status:503, json:{detail:'Temporary deletion error.'}}), {times:1})
+  await record.getByRole('button').click()
+  await expect(page.getByRole('alert')).toHaveText('Temporary deletion error.')
+  await record.getByRole('button').click()
+  await expect(record).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('item counts use a per-item reference or ask for a total weight', async ({page}) => {
+  await page.setViewportSize({width:390,height:844})
+  await signIn(page)
+  await page.getByLabel('Dashboard date').fill('2027-01-04')
+  await expect(page.locator('.status-bar')).toContainText('2027-01-04')
+  const input = page.getByLabel('Food entry')
+  const form = page.locator('section').filter({has:input})
+  const add = form.getByText('Add Food')
+  for (const [i, text] of ['2 bananas', '2 eggs', '2 apples'].entries()) {
+    await input.fill(text)
+    await add.click()
+    await expect(page.locator('.food-record')).toHaveCount(i+1)
+  }
+  await page.reload()
+  const rows = page.locator('.food-record')
+  await expect(rows).toHaveCount(3)
+  for (const [text,grams] of [['2 bananas','240 g'],['2 eggs','100 g'],['2 apples','300 g']]) {
+    const row = rows.filter({hasText:text})
+    await expect(row.locator('.food-title')).toContainText(grams)
+    await expect(row).toContainText('Estimated by item count')
+  }
+  await reviewShot(rows.filter({hasText:'2 bananas'}), '02-banana-count')
+  await input.fill('2 oats')
+  await add.click()
+  const total = form.getByLabel('Total grams')
+  await expect(total).toHaveValue('')
+  await expect(form.locator('.review')).not.toContainText('null g')
+  await reviewShot(form, '03-total-required')
+  await form.getByText('Confirm food').click()
+  await expect(rows).toHaveCount(3)
+  await total.fill('65')
+  await form.getByText('Confirm food').click()
+  const saved = rows.filter({hasText:'2 oats'})
+  await expect(saved).toContainText('65 g')
+  await expect(saved).toContainText('Edited weight')
+  await reviewShot(saved, '04-total-saved')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('the 20-result hint disappears after narrowing the search', async ({page}) => {
+  await signIn(page)
+  await page.route('**/api/exercises?q=', route => route.fulfill({json:
+    Array.from({length:20}, (_,i) => ({id:i+1,name:'Example '+i,primary_muscles:[]}))
+  }))
+  await page.getByText('Browse exercises').click()
+  const hint = page.getByText(/Showing up to 20 results/)
+  await expect(hint).toBeVisible()
+  await page.getByLabel('Search exercises').fill('barbell glutes')
+  await expect(page.locator('.exercise-results button')).toHaveCount(1)
+  await expect(hint).toHaveCount(0)
 })

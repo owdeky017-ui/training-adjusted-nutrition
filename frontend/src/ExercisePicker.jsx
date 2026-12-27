@@ -59,6 +59,8 @@ export default function ExercisePicker({ exercise, onChoose, open, onOpen, disab
         onKeyDown={e => { if (e.key === 'Escape') onOpen(false) }}
         onChange={e => setQuery(e.target.value)}/>
       {words.length > 5 && <div className="meta">Only the first five words are used.</div>}
+      {items?.length === 20 && !pending &&
+        <p className="meta" role="status">Showing up to 20 results. Refine your search to narrow the list.</p>}
       {items?.length ? (
         <div className="exercise-results" role="group" aria-label="Exercise results" aria-busy={pending}>
           {items.map(item => <button key={item.id} type="button" disabled={pending} onClick={() => onChoose(item)}>
