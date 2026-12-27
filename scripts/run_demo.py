@@ -9,6 +9,7 @@ from unittest.mock import patch
 import uvicorn
 
 import database
+from scripts import import_exercises as library
 from auth import Registration
 from scripts.activate_owner import activate
 from scripts.seed_demo import main as seed
@@ -24,6 +25,10 @@ def main():
         patch.dict(database.DATABASES, {"demo": Path(tmp) / "demo.db"}),
     ):
         seed()
+        if library.CACHE.is_file():
+            items = library.parse(library.CACHE.read_bytes())
+            with database.SessionLocal.begin() as db:
+                library.import_exercises(db, items)
         password = secrets.token_urlsafe(18)
         activate(Registration(email="demo@example.org", password=password))
         print(f"Local demo only. Sign in as demo@example.org with {password}", flush=True)

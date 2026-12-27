@@ -11,6 +11,7 @@ from scripts import run_demo
 
 
 def test_demo_uses_new_files_and_a_temporary_login(seeded_db, db_paths, monkeypatch, capsys):
+    monkeypatch.setattr(run_demo.library, "CACHE", seeded_db.with_suffix(".json"))
     monkeypatch.setattr(auth, "_attempts", OrderedDict())
     monkeypatch.setattr(sys, "argv", ["scripts.run_demo"])
     db_paths["demo"].write_bytes(b"existing demo")

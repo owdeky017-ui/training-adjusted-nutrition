@@ -12,7 +12,7 @@ export function ExerciseDetails({ exercise }) {
   const met = exercise.met == null ? 'MET unavailable' : exercise.met + ' MET'
   return <span className="exercise-details">
     <strong>{exercise.name}</strong>
-    <span>{equipment} · {muscles} · {met}</span>
+    <span>{equipment} · {muscles} · {met}{exercise.catalogue && ' · ' + exercise.catalogue}</span>
   </span>
 }
 
