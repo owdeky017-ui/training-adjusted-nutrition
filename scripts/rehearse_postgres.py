@@ -99,7 +99,10 @@ def exercise_backend(engine):
         log = client.get("/api/summary?on_date=2026-11-28").json()["food_logs"]
         added = max(log, key=lambda x: x["id"])
         client.delete(f"/api/food/{added['id']}").raise_for_status()
-        exercise, = client.get("/api/exercises?q=squat").json()
+        invalid = {"raw_text": "100g porridge oats", "food_id": 2_147_483_648, "quantity_g": 100}
+        assert client.post("/api/food", json=invalid).status_code == 422
+        exercise, = client.get("/api/exercises", params={"q": "barbell glutes"}).json()
+        assert exercise["name"] == "Barbell Squat"
         workout = client.post("/api/exercise", json={
             "on_date": "2026-11-28", "exercise_id": exercise["id"], "duration_min": 30, "rpe": 6,
         })

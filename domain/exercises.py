@@ -1,31 +1,40 @@
 """The shared catalogue describes a session. Its load comes from the session alone."""
 import json
 
+from pydantic import TypeAdapter
 from sqlalchemy import or_, select
+from sqlalchemy.orm import load_only
 
 from domain.load import session_rpe
 from models import Exercise
 
+EXERCISE_DETAILS = load_only(
+    Exercise.id, Exercise.name, Exercise.equipment, Exercise.primary_muscles, Exercise.met
+)
+
+
+def validate_muscle_lists(values):
+    """Check JSON at catalogue creation so reads only need to decode it."""
+    muscles = TypeAdapter(list[str])
+    for value in values:
+        if value is not None:
+            muscles.validate_json(value, strict=True)
+
 
 def describe_exercise(item):
-    # The current SQLite and PostgreSQL models store muscle names as JSON text.
-    try:
-        muscles = json.loads(item.primary_muscles or "[]")
-    except json.JSONDecodeError:
-        muscles = []
     return {
         "id": item.id,
         "name": item.name,
         "equipment": item.equipment,
-        "primary_muscles": [m for m in muscles if isinstance(m, str)] if isinstance(muscles, list) else [],
+        "primary_muscles": json.loads(item.primary_muscles) if item.primary_muscles else [],
         "met": item.met,
     }
 
 
 def find_exercises(session, query):
-    term = query.strip()
-    stmt = select(Exercise)
-    if term:
+    stmt = select(Exercise).options(EXERCISE_DETAILS)
+    # Each WHERE adds an AND. A word can occur in any of the three fields.
+    for term in query.split()[:5]:
         stmt = stmt.where(or_(
             Exercise.name.icontains(term, autoescape=True),
             Exercise.equipment.icontains(term, autoescape=True),

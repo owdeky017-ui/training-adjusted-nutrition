@@ -16,7 +16,7 @@ from auth import CurrentAccount, lookup_account, router as auth_router
 from database import SessionLocal, database_path, postgres_engine
 from log_csv import router as csv_router
 from models import Exercise, ExerciseLog, Food, FoodLog
-from domain.exercises import find_exercises, logged_session
+from domain.exercises import EXERCISE_DETAILS, find_exercises, logged_session
 from domain.dates import within_days
 from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.load import load_ratio, session_windows
@@ -79,7 +79,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
         "activity_factor": "activity level", "version": "profile version",
         "csv_text": "CSV text (up to 250,000 characters)", "start": "start date",
         "end": "end date", "raw_text": "food description", "quantity_g": "grams",
-        "exercise_id": "exercise selection", "q": "search text",
+        "food_id": "food selection", "exercise_id": "exercise selection", "q": "search text",
         "duration_min": "minutes", "rpe": "RPE", "on_date": "date", "days": "days",
     }
     fields = sorted({key for error in exc.errors() for key in error["loc"] if key in labels})
@@ -106,8 +106,8 @@ class FoodInput(BaseModel):
 
 
 class FoodSelection(FoodInput):
-    food_id: int | None = Field(default=None, gt=0)
-    quantity_g: float | None = Field(default=None, ge=0.1, le=100000, allow_inf_nan=False)
+    food_id: int | None = Field(default=None, gt=0, le=2_147_483_647)
+    quantity_g: float | None = Field(default=None, ge=0.1, le=100000)
     unresolved: bool = False
 
     @model_validator(mode="after")
@@ -285,6 +285,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
 
         exercise_query = (
             select(ExerciseLog, Exercise)
+            .options(EXERCISE_DETAILS)
             .outerjoin(Exercise, ExerciseLog.exercise_id == Exercise.id)
             .where(ExerciseLog.user_id == user_id, within_days(ExerciseLog.performed_at, end_day, end_day))
             .order_by(ExerciseLog.performed_at.desc(), ExerciseLog.id.desc())
@@ -362,7 +363,7 @@ def add_exercise(payload: ExerciseInput, account: CurrentAccount):
     with SessionLocal.begin() as session:
         exercise = None
         if payload.exercise_id is not None:
-            exercise = session.get(Exercise, payload.exercise_id)
+            exercise = session.get(Exercise, payload.exercise_id, options=[EXERCISE_DETAILS])
             if exercise is None:
                 raise HTTPException(422, "Exercise unavailable. Choose another or clear the selection.")
         log = ExerciseLog(

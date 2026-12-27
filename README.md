@@ -84,8 +84,10 @@ session adds 180 units. Deleting its row leaves the shared exercise available.
 Leave the selection blank to log a **General session**.
 
 - `GET /api/exercises?q=barbell` requires a signed-in account. It searches
-  names, equipment and primary muscles, returning up to 20 items ordered by
-  name and ID. An empty query browses the catalogue. The disposable demo
+  names, equipment and primary muscles. Each of the first five words must
+  occur in at least one of these fields, in any order. For example, try
+  `barbell glutes` or `bench barbell`. A blank query browses the catalogue.
+  Results are limited to 20 items ordered by name and ID. The disposable demo
   includes ten examples from `scripts/seed_demo.py`.
 - `POST /api/exercise` accepts an optional `exercise_id` from that list.
   For example, with demo ID 1, send
@@ -96,6 +98,8 @@ Leave the selection blank to log a **General session**.
   `exercise` for linked rows. Unlinked rows keep their previous shape.
   `DELETE /api/exercise/{log_id}` takes the owner's **log ID**.
 
+Both seed scripts validate non-null `primary_muscles` values as JSON arrays
+of strings before publishing the database. Future imports must do the same.
 The existing nullable foreign key needs no new migration. MET is descriptive
 and may be unavailable. Load still counts duration × RPE once per session.
 The legacy form and CSV format continue to support general sessions. Multi-exercise

@@ -10,6 +10,7 @@ from sqlalchemy import insert, select
 
 from database import create_demo_session
 from models import Exercise, ExerciseLog, Food, FoodAlias, Profile, User
+from domain.exercises import validate_muscle_lists
 from domain.load import acute_load, chronic_load, load_ratio
 from domain.resolver import log_food
 
@@ -124,7 +125,9 @@ def populate(db):
     db.add_all(FoodAlias(alias_norm=alias, food_id=food_ids[target]) for alias, target in ALIASES)
 
     exercise_keys = ("source_id", "name", "category", "level", "equipment", "primary_muscles", "met")
-    db.execute(insert(Exercise), [dict(zip(exercise_keys, row, strict=True)) for row in EXERCISES])
+    exercises = [dict(zip(exercise_keys, row, strict=True)) for row in EXERCISES]
+    validate_muscle_lists(item["primary_muscles"] for item in exercises)
+    db.execute(insert(Exercise), exercises)
 
     start = date(2026, 10, 18)
     schedule = NORMAL_WEEK * 4 + HEAVY_WEEK + DELOAD_WEEK

@@ -19,8 +19,11 @@ export function ExerciseDetails({ exercise }) {
 export default function ExercisePicker({ exercise, onChoose, open, onOpen, disabled }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null)
-  const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+  const words = query.trim().split(/\s+/)
+  const term = words.slice(0, 5).join(' ')
+  const pending = results?.term !== term
+  const items = results?.items
 
   useEffect(() => {
     if (!open) return
@@ -28,42 +31,44 @@ export default function ExercisePicker({ exercise, onChoose, open, onOpen, disab
     const { signal } = controller
     const timer = setTimeout(async () => {
       try {
-        const items = await request('/exercises?q=' + encodeURIComponent(query.trim()), {signal})
-        if (!signal.aborted) setResults(items)
+        const items = await request('/exercises?q=' + encodeURIComponent(term), {signal})
+        if (!signal.aborted) setResults({term, items})
       } catch (e) {
-        if (!signal.aborted) setError(e.message)
+        if (!signal.aborted) setResults({term, error:e.message})
       }
-    }, query ? 180 : 0)
+    }, term ? 180 : 0)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [open, query, retry])
+  }, [open, term, retry])
 
-  function search(text) {
+  function openPicker() {
     setResults(null)
-    setError('')
-    setQuery(text)
+    setQuery('')
+    onOpen(true)
   }
 
   return <div className="exercise-picker">
     <div className="exercise-toolbar">
       <span>Exercise <span className="optional">(optional)</span></span>
       {!open && <button type="button" className="exercise-link" disabled={disabled}
-        onClick={() => { search(''); onOpen(true) }}>{exercise ? 'Change exercise' : 'Browse exercises'}</button>}
+        onClick={openPicker}>{exercise ? 'Change exercise' : 'Browse exercises'}</button>}
       {open && <button type="button" className="exercise-link" onClick={() => onOpen(false)}>Cancel</button>}
     </div>
     {open ? <>
       <input type="search" autoFocus aria-label="Search exercises" maxLength={100}
         placeholder="Search by name, equipment or muscle" value={query}
         onKeyDown={e => { if (e.key === 'Escape') onOpen(false) }}
-        onChange={e => search(e.target.value)}/>
-      {error ? <div role="alert">{error} <button type="button" className="exercise-link"
-        onClick={() => { setError(''); setRetry(n => n+1) }}>Retry search</button></div>
-        : results == null ? <p role="status">Searching…</p>
-        : results.length === 0 ? <p role="status">No exercises found. Try another term or cancel to continue.</p>
-        : <div className="exercise-results" role="group" aria-label="Exercise results">
-          {results.map(item => <button key={item.id} type="button" onClick={() => onChoose(item)}>
+        onChange={e => setQuery(e.target.value)}/>
+      {words.length > 5 && <div className="meta">Only the first five words are used.</div>}
+      {items?.length ? (
+        <div className="exercise-results" role="group" aria-label="Exercise results" aria-busy={pending}>
+          {items.map(item => <button key={item.id} type="button" disabled={pending} onClick={() => onChoose(item)}>
             <ExerciseDetails exercise={item}/>
           </button>)}
-        </div>}
+        </div>
+      ) : pending ? <p role="status">Searching…</p>
+        : results.error ? <div role="alert">{results.error} <button type="button" className="exercise-link"
+          onClick={() => { setResults(null); setRetry(n => n+1) }}>Retry search</button></div>
+        : <p role="status">No exercises found. Try another term or cancel to continue.</p>}
     </> : exercise ? <div className="exercise-choice">
       <ExerciseDetails exercise={exercise}/>
       <button type="button" className="exercise-link" disabled={disabled} onClick={() => onChoose(null)}>Clear</button>

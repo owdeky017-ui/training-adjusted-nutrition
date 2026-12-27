@@ -293,3 +293,53 @@ test('find an exercise, reload two sessions and delete only the linked log', asy
   await search.press('Escape')
   await expect(add).toBeEnabled()
 })
+
+test('combine exercise terms without reloading on spaces or selecting stale rows', async ({page}) => {
+  await signIn(page)
+  await page.clock.install()
+  const requests = []
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route('**/api/exercises?*', async route => {
+    const term = new URL(route.request().url()).searchParams.get('q')
+    requests.push(term)
+    if (term === 'barbell glutes') await gate
+    if (term === 'bench barbell' && requests.filter(t => t === term).length === 1) {
+      return route.fulfill({status:503, json:{detail:'Try the search again.'}})
+    }
+    await route.continue()
+  })
+  await page.getByText('Browse exercises').click()
+  const input = page.getByLabel('Search exercises')
+  const list = page.getByRole('group', {name:'Exercise results'})
+  const buttons = list.getByRole('button')
+  await expect(buttons).toHaveCount(10)
+  await input.fill('barbell')
+  await expect(buttons).toHaveCount(4)
+  const height = (await list.boundingBox()).height
+  await input.fill('  barbell  ')
+  await page.clock.fastForward(500)
+  await expect(buttons.first()).toBeEnabled()
+  expect(requests).toEqual(['', 'barbell'])
+
+  await input.fill('barbell  glutes')
+  try {
+    await expect.poll(() => requests.at(-1)).toBe('barbell glutes')
+    await expect(buttons).toHaveCount(4)
+    await expect(buttons.first()).toBeDisabled()
+    expect((await list.boundingBox()).height).toBe(height)
+  } finally { release() }
+  await expect(buttons).toHaveCount(1)
+  await expect(buttons).toContainText('Barbell Squat')
+  await expect(buttons).toBeEnabled()
+  if (process.env.SEARCH_EVIDENCE_DIR) {
+    await page.locator('.training-form').screenshot({
+      path:path.join(process.env.SEARCH_EVIDENCE_DIR, '01-barbell-glutes.png')
+    })
+  }
+  await input.fill('bench barbell')
+  await expect(page.getByRole('alert')).toContainText('Try the search again.')
+  await page.getByRole('button', {name:'Retry search'}).click()
+  await expect(buttons).toHaveCount(1)
+  await expect(buttons).toContainText('Barbell Bench Press')
+})

@@ -1,4 +1,24 @@
+import pytest
+
 from models import Food
+
+
+def test_food_selection_id_limit(client):
+    data = {"raw_text": "100g oats", "quantity_g": 100}
+    # An in-range ID still needs to refer to an actual catalogue row.
+    assert client.post("/api/food", json={**data, "food_id": 2_147_483_647}).status_code == 409
+    for food_id in (2_147_483_648, 2**64):
+        response = client.post("/api/food", json={**data, "food_id": food_id})
+        assert response.status_code == 422
+        assert response.json()["fields"] == ["food_id"]
+
+
+@pytest.mark.parametrize("grams", ["NaN", "Infinity", "-Infinity"])
+def test_food_weight_must_be_finite(client, grams):
+    data = {"raw_text": "100g chicken breast", "food_id": 1, "quantity_g": grams}
+    response = client.post("/api/food", json=data)
+    assert response.status_code == 422
+    assert response.json()["fields"] == ["quantity_g"]
 
 
 def test_same_name_requires_confirmation_before_saving(client, session, summary):

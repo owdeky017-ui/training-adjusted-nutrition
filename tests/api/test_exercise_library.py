@@ -19,6 +19,23 @@ def test_name_equipment_or_muscle_search(client, query):
                      "primary_muscles": ["quadriceps", "glutes"], "met": 5.0}]
 
 
+def test_search_combines_words_across_fields_in_any_order(client, session):
+    session.add(Exercise(source_id="incline", name="Incline Dumbbell Bench Press",
+                         equipment="dumbbell", primary_muscles='["chest","triceps"]'))
+    session.commit()
+
+    def names(query):
+        hits = client.get("/api/exercises", params={"q": query}).json()
+        return [item["name"] for item in hits]
+
+    assert names("  GLUTES   barbell ") == ["Barbell Squat"]
+    assert names("press dumbbell") == ["Incline Dumbbell Bench Press"]
+    assert names("dumbbell press") == ["Incline Dumbbell Bench Press"]
+    assert names("press glutes") == []
+    assert names("dumbbell bench press chest missing") == []
+    assert names("dumbbell bench press chest incline missing") == ["Incline Dumbbell Bench Press"]
+
+
 def test_catalogue_search_is_literal_and_bounded(client, session):
     session.add_all(Exercise(source_id=f"demo-{i}", name=f"Press {i:02d}") for i in range(25))
     session.commit()

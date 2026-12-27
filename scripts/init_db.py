@@ -1,11 +1,13 @@
 """Create a development database with minimal sample records."""
 
 from database import DATA, create_database
+from domain.exercises import validate_muscle_lists
 
 
 def main():
     with create_database("development") as conn:
         conn.executescript((DATA / "seed.sql").read_text(encoding="utf-8"))
+        validate_muscle_lists(value for value, in conn.execute("SELECT primary_muscles FROM exercises"))
     print("Created data/fyp.db with the minimal seed.")
 
 

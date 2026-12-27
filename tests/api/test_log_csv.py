@@ -38,6 +38,16 @@ def test_bad_row_and_repeated_id_leave_no_partial_data(client, summary):
     assert client.post(BASE, json={"csv_text": HEADER + "a,2026-12-20,food,oats,,\n"}).is_success
 
 
+def test_non_finite_training_values_are_rejected(client, summary):
+    rows = [f"entry{i},2026-12-20,exercise,,{fields}\n"
+            for i, fields in enumerate(["NaN,6", "inf,6", "-inf,6", "30,NaN", "30,inf", "30,-inf"])]
+    data = {"csv_text": HEADER + "".join(rows)}
+    preview = client.post(BASE + "/preview", json=data).json()
+    assert [error["line"] for error in preview["errors"]] == [2, 3, 4, 5, 6, 7]
+    assert client.post(BASE, json=data).status_code == 409
+    assert summary()["exercise_logs"] == []
+
+
 def test_export_escapes_spreadsheet_formulas(client):
     client.post("/api/food", json={"raw_text": "=1+2", "on_date": "2026-12-20"}).raise_for_status()
     response = client.get("/api/logs/export.csv?start=2026-12-20&end=2026-12-20")

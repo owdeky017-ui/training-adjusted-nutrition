@@ -20,6 +20,15 @@ def test_select_environment(seeded_db, monkeypatch):
             assert row["n"] == expected
 
 
+@pytest.mark.parametrize("bad_data", ["malformed", '"chest"', '["chest",42]'])
+def test_invalid_muscle_lists_stop_demo_creation(db_paths, monkeypatch, bad_data):
+    row = seed_demo.EXERCISES[0]
+    monkeypatch.setattr(seed_demo, "EXERCISES", [(*row[:5], bad_data, row[6])])
+    with pytest.raises(ValueError):
+        seed_demo.main()
+    assert not db_paths["demo"].exists()
+
+
 def test_unknown_mode(monkeypatch):
     monkeypatch.setenv("FYP_DB_ENV", "demoo")
     with pytest.raises(ValueError, match="FYP_DB_ENV"):
