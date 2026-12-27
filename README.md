@@ -12,6 +12,7 @@ Nutrition targets that move with training load.
 - `templates/` — Jinja reference pages at `/legacy`, with a fallback at `/` before the first build
 - `frontend/` — React and Vite application at `/ui/`, the default entry after building
 - `scripts/run_demo.py` — disposable local demo with a temporary account
+- `scripts/import_exercises.py` — verified Free Exercise DB text import and offline snapshot
 - `scripts/import_catalogue.py` — checked USDA archive and Open Food Facts import
 - `scripts/benchmark_summary.py`, `evaluate_resolver.py`, `measure_catalogue.py` and `rehearse_postgres.py` — isolated experiments
 - `static/` — styles shared by both interfaces
@@ -80,7 +81,7 @@ distinguish missing heart-rate data from a rest day.
 
 Build the [React dashboard](#react-dashboard) and run the [disposable demo](docs/stage-one.md#local-demo).
 Open `/ui/`, choose a day and select **Browse exercises**. Search for
-`barbell`, pick **Barbell Squat**, enter 30 minutes at RPE 6 and save.
+`barbell squat`, pick **Barbell Squat**, enter 30 minutes at RPE 6 and save.
 Reload the page and check **Training Log** for the selected day. The new
 session adds 180 units. Deleting its row leaves the shared exercise available.
 The exercise is optional for every session type.
@@ -90,7 +91,7 @@ The exercise is optional for every session type.
   occur in at least one of these fields, in any order. For example, try
   `barbell glutes` or `bench barbell`. A blank query browses the catalogue.
   Results are limited to 20 items ordered by name and ID. The disposable demo
-  includes ten examples from `scripts/seed_demo.py`.
+  includes ten examples from `scripts/seed_demo.py` plus the optional text catalogue below.
 - `POST /api/exercise` accepts an optional `exercise_id` from that list.
   For example, with demo ID 1, send
   `{"on_date":"2026-12-17","duration_min":30,"rpe":6,"exercise_id":1}`.
@@ -145,6 +146,41 @@ intake. Volume, distance and reported energy have no effect on nutrition targets
 Only available details appear in the session response. The CSV report includes
 all six detail columns and leaves missing cells empty. The six-column import
 format still accepts general sessions.
+
+### Stage 2.3.1 · Add the Free Exercise DB text catalogue
+
+From the repository root, activate the virtual environment and use an
+[existing, migrated database](#existing-files-and-first-setup). The first
+command downloads the pinned JSON and imports it. The second runs offline.
+
+```console
+python -m scripts.import_exercises --download
+python -m scripts.import_exercises
+```
+
+The selected database is `data/fyp.db` by default or `data/demo.db` with
+`FYP_DB_ENV=demo`. Run the offline command separately for each database you
+want to populate. The disposable demo reads the cleaned local snapshot on
+startup when available. It still works with its ten examples when absent.
+No network call is made during startup or search.
+
+[Free Exercise DB at a304abf](https://github.com/yuhonas/free-exercise-db/blob/a304abf2afcf2d2e89db658431f2a1ae52b5ebf1/README.md#license--attribution)
+publishes the JSON data under The Unlicense and flags image rights separately.
+The importer verifies the file digest and saves only the allowed text fields in
+`data/free-exercise-db-a304abf.json`, excluded from Git. It never fetches images
+or stores image references. The 897 records include name, category, level,
+equipment, mechanics, force, primary and secondary muscles and ordered instructions.
+Blank steps are removed. Iron Cross and Side Jackknife have no steps in this
+snapshot. Missing instructions and MET values stay null.
+
+Each upstream ID gets a `free-exercise-db:` prefix. A single transaction adds
+only new IDs. Repeating the import skips existing IDs, preserving edits and
+log references. Equal names from different sources keep separate IDs. For
+example, search for `barbell squat` to compare the original example with the
+labelled Free Exercise DB entry. Try `dumbbell chest` and save **Dumbbell
+Bench Press**. Search and linked log responses include `catalogue` for these
+imports. The session's own `source` still describes how the user recorded it.
+The existing picker shows up to 20 results. A separate detail page is planned.
 
 ## Remaining nutrients
 

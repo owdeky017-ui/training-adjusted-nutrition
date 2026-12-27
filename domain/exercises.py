@@ -8,10 +8,11 @@ from sqlalchemy.orm import load_only
 from domain.load import session_rpe
 from models import Exercise
 
+FREE_EXERCISE_PREFIX = "free-exercise-db:"
 SESSION_DETAILS = ("sets", "reps", "weight_kg", "volume_load", "distance_km", "workout_kcal")
 
 EXERCISE_DETAILS = load_only(
-    Exercise.id, Exercise.name, Exercise.equipment, Exercise.primary_muscles, Exercise.met
+    Exercise.id, Exercise.source_id, Exercise.name, Exercise.equipment, Exercise.primary_muscles, Exercise.met
 )
 
 
@@ -24,13 +25,16 @@ def validate_muscle_lists(values):
 
 
 def describe_exercise(item):
-    return {
+    details = {
         "id": item.id,
         "name": item.name,
         "equipment": item.equipment,
         "primary_muscles": json.loads(item.primary_muscles) if item.primary_muscles else [],
         "met": item.met,
     }
+    if item.source_id.startswith(FREE_EXERCISE_PREFIX):
+        details["catalogue"] = "Free Exercise DB"
+    return details
 
 
 def find_exercises(session, query):
