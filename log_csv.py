@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from auth import CurrentAccount
 from database import SessionLocal
 from domain.dates import within_days
+from domain.exercises import SESSION_DETAILS
 from domain.resolver import ConfirmFood, select_entry
 from models import ExerciseLog, FoodLog, ImportedRow
 
@@ -116,7 +117,7 @@ def export(account: CurrentAccount, start: date, end: date):
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
     writer.writerow(["date", "type", "food", "grams", "kcal", "protein_g", "carb_g",
-                     "duration_min", "rpe", "session_type", "source"])
+                     "duration_min", "rpe", "session_type", "source", *SESSION_DETAILS])
     with SessionLocal() as db:
         for model, column in [(FoodLog, FoodLog.logged_at), (ExerciseLog, ExerciseLog.performed_at)]:
             stmt = select(model).where(model.user_id == account.id,
@@ -127,9 +128,10 @@ def export(account: CurrentAccount, start: date, end: date):
                     if label.lstrip().startswith(("=", "+", "-", "@")):
                         label = "'" + label
                     writer.writerow([log.logged_at[:10], "food", label, log.quantity_g,
-                                     log.kcal, log.protein_g, log.carb_g, "", "", "", ""])
+                                     log.kcal, log.protein_g, log.carb_g, "", "", "", ""] + [""] * len(SESSION_DETAILS))
                 else:
                     writer.writerow([log.performed_at[:10], "exercise", "", "", "", "", "",
-                                     log.duration_min, log.rpe, log.session_type, log.source])
+                                     log.duration_min, log.rpe, log.session_type, log.source,
+                                     *(getattr(log, field) for field in SESSION_DETAILS)])
     return Response(stream.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="personal-logs.csv"'})

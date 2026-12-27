@@ -115,7 +115,8 @@ def exercise_backend(engine):
         exercise, = client.get("/api/exercises", params={"q": "barbell glutes"}).json()
         assert exercise["name"] == "Barbell Squat"
         workout = client.post("/api/exercise", json={
-            "on_date": "2026-11-28", "exercise_id": exercise["id"], "session_type": "strength", "duration_min": 30, "rpe": 6,
+            "on_date": "2026-11-28", "exercise_id": exercise["id"], "session_type": "strength",
+            "duration_min": 30, "rpe": 6, "sets": 4, "reps": 8, "weight_kg": 80, "workout_kcal": 225,
         })
         workout.raise_for_status()
         log_id = workout.json()["id"]
@@ -123,7 +124,17 @@ def exercise_backend(engine):
         added = next(row for row in records if row["id"] == log_id)
         assert added["session_type"] == "strength" and added["source"] == "manual"
         assert added["exercise"] == exercise and added["session_rpe"] == 180
+        assert added["volume_load"] == 2560 and added["workout_kcal"] == 225
         client.delete(f"/api/exercise/{log_id}").raise_for_status()
+        run = client.post("/api/exercise", json={
+            "on_date": "2026-11-28", "session_type": "running",
+            "duration_min": 25, "rpe": 5, "distance_km": 5.125,
+        })
+        run.raise_for_status()
+        records = client.get("/api/summary?on_date=2026-11-28").json()["exercise_logs"]
+        saved = next(row for row in records if row["id"] == run.json()["id"])
+        assert saved["distance_km"] == 5.125 and saved["session_rpe"] == 125
+        client.delete(f"/api/exercise/{saved['id']}").raise_for_status()
         assert client.get("/api/exercises?q=squat").json() == [exercise]
         assert client.get("/api/summary?on_date=2026-11-28").json() == results[1]["response"]
     return {"lookups": lookups, "summary": results, "history": history}
@@ -173,7 +184,7 @@ def rehearse(tmp, directory, off):
                     assert report[key]["lookups"][label]["candidates"] == item["candidates"]
                 for x, y in zip(reference["summary"], report[key]["summary"], strict=True):
                     assert x["response"] == y["response"], (key, x["days"])
-            report["checks"] = "Full summaries, histories, food and exercise lookups, linked session, IDs, rollback, FK and write/delete passed."
+            report["checks"] = "Full summaries, histories, food and exercise lookups, strength volume, distance, workout energy, IDs, rollback, FK and write/delete passed."
     finally:
         database.SessionLocal.configure(bind=source)
     return report

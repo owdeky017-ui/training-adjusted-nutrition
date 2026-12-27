@@ -128,11 +128,13 @@ def test_accounts_only_see_their_own_totals_and_records(client):
         assert other.get(url).json()["food_logs"] == []
         other.post("/api/food", json={"on_date": day, "raw_text": "100g oats"}).raise_for_status()
         other.post("/api/exercise", json={"on_date": day, "duration_min": 30, "rpe": 5,
-                                          "exercise_id": 1}).raise_for_status()
+                                          "exercise_id": 1, "session_type": "strength",
+                                          "sets": 3, "reps": 5, "weight_kg": 60}).raise_for_status()
         data = other.get(url).json()
         assert data["today"]["intake"]["energy_kcal"] == 375
         assert data["today"]["load"]["acute"] == 150
         assert data["exercise_logs"][0]["exercise"]["name"] == "Barbell Squat"
+        assert data["exercise_logs"][0]["volume_load"] == 900
         for kind in ("food", "exercise"):
             key = data[f"{kind}_logs"][0]["id"]
             assert client.delete(f"/api/{kind}/{key}").status_code == 404

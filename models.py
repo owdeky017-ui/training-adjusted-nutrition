@@ -183,3 +183,5 @@ class ExerciseLog(Base):
     created_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
     session_type: Mapped[str | None]
     source: Mapped[str | None]
+    distance_km: Mapped[float | None]
+    workout_kcal: Mapped[int | None]

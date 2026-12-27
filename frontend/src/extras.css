@@ -49,3 +49,16 @@ button:disabled { opacity: .6; cursor: default }
   border-radius: 8px; padding: 6px 8px;
 }
 .session-values strong { color: var(--blue); }
+.session-description { margin-bottom: 4px; font-weight: 600; }
+.training-inputs {
+  width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px;
+}
+.training-inputs label { font-size: .82rem; font-weight: 500; }
+.training-inputs input[type=number] { width: 100%; min-width: 0; display: block; margin-top: 4px; }
+.training-details {
+  min-width: 0; width: 100%; margin: 4px 0; padding: 8px 12px 12px;
+  border: 1px solid var(--border); border-radius: 9px;
+}
+.training-details legend { padding: 0 5px; font-size: .8rem; color: var(--muted); }
+.training-details .meta { margin: 8px 0 0; font-size: .78rem; }
+.training-form .btn-primary { margin-left: auto; }

@@ -30,6 +30,7 @@ Nutrition targets that move with training load.
 session table `login_sessions` from revision `0002`, `profile_history` from
 `0003` and `imported_rows` from `0004`. Revision `0005` adds `portion_source` to
 `food_log`. Revision `0006` adds session type and source to `exercise_log`.
+Revision `0007` adds nullable distance and reported workout energy to the same table.
 Back up existing files and upgrade each to head before launching.
 Opening the app requires an existing
 database. Importing the models never creates tables or migrates data.
@@ -103,8 +104,7 @@ Both seed scripts validate non-null `primary_muscles` values as JSON arrays
 of strings before publishing the database. Future imports must do the same.
 The link uses the existing nullable foreign key. MET is descriptive
 and may be unavailable. Load still counts duration × RPE once per session.
-The legacy form and CSV format continue to support general sessions. Multi-exercise
-sessions, set tracking and live heart-rate entry are outside this step.
+The legacy form and CSV format continue to support general sessions.
 
 ### Stage 2.2 · Record a whole training session
 
@@ -120,6 +120,31 @@ six-column CSV imports are general sessions with source `csv`, and newly seeded
 sample entries use `demo`. CSV reports include both fields. Revision `0006`
 preserves historical rows with unknown type and source. The UI displays the
 recorded calendar date and labels missing metadata explicitly.
+
+### Stage 2.3 · Optional activity details
+
+The React form and `POST /api/exercise` accept the following optional fields.
+These input limits apply to the prototype.
+
+| Session type | Field | Range | Step |
+| --- | --- | --- | --- |
+| Strength | `sets` | 1–100 | 1 |
+| Strength | `reps` per set | 1–1,000 | 1 |
+| Strength | `weight_kg` of external resistance | 0–2,000 kg | 0.01 kg |
+| Running or cycling | `distance_km` | 0.001–1,000 km | 0.001 km |
+| Any | `workout_kcal` reported by the user | 0–20,000 kcal | 1 kcal |
+
+For one exercise with equal sets, the server calculates `volume_load` when all
+three strength fields are present. Four sets of eight reps at 80 kg give
+2,560 kg of external volume. Leaving weight blank preserves the available
+details. An explicit zero records zero external weight.
+
+A 30-minute session at RPE 6 contributes 180 units to the load windows.
+Reported workout energy is a separate value. Only food contributes to recorded
+intake. Volume, distance and reported energy have no effect on nutrition targets.
+Only available details appear in the session response. The CSV report includes
+all six detail columns and leaves missing cells empty. The six-column import
+format still accepts general sessions.
 
 ## Remaining nutrients
 

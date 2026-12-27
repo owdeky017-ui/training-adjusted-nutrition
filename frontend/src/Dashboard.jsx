@@ -95,6 +95,19 @@ function FoodRecord({ row, busy, onRemove }) {
   </li>
 }
 
+function SessionDetails({ row }) {
+  const values = []
+  if (row.sets != null) values.push(row.sets + (row.sets === 1 ? ' set' : ' sets'))
+  if (row.reps != null) values.push(row.reps + (row.reps === 1 ? ' rep per set' : ' reps per set'))
+  if (row.weight_kg != null) values.push(row.weight_kg + ' kg')
+  if (row.distance_km != null) values.push(row.distance_km + ' km')
+  return <>
+    {values.length > 0 && <div className="session-description">{values.join(' · ')}</div>}
+    {row.volume_load != null && <div>Volume <strong>{row.volume_load} kg</strong></div>}
+    {row.workout_kcal != null && <div>Reported workout energy <strong>{row.workout_kcal} kcal</strong></div>}
+  </>
+}
+
 function Logs({ data, refresh }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -129,10 +142,11 @@ function Logs({ data, refresh }) {
               {row.exercise && (sessionTypes[row.session_type] ?? 'Type not recorded') + ' · '}
               {sessionSources[row.source] ?? 'Source not recorded'}
             </p>
+            <SessionDetails row={row}/>
             <div className="session-values">
               <span>{row.performed_at.slice(0,10)}</span>
               <span>{row.duration_min ?? '–'} min</span><span>RPE {row.rpe ?? '–'}</span>
-              <strong>Load {row.session_rpe ?? '–'}</strong>
+              <strong>Load {row.session_rpe ?? '–'} (session-RPE)</strong>
             </div>
           </li>)}
         </ul> : <p className="meta">No entries for this day.</p>}
