@@ -208,6 +208,21 @@ def test_csv_upgrade_preserves_profile_versions_and_scopes_imports(legacy_db):
         assert list(db.iterdump()) == original
 
 
+def test_session_fields_round_trip_preserves_historical_rows(legacy_db):
+    command.upgrade(config(), "0005")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        history = db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall()
+        assert history
+    command.upgrade(config(), "0006")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall() == [
+            (*row, None, None) for row in history
+        ]
+    command.downgrade(config(), "0005")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall() == history
+
+
 def test_portion_source_upgrade_preserves_old_scores_and_rows(legacy_db):
     command.upgrade(config(), "0004")
     with closing(sqlite3.connect(legacy_db)) as db:

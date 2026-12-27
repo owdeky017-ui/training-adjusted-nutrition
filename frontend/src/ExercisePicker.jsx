@@ -72,6 +72,6 @@ export default function ExercisePicker({ exercise, onChoose, open, onOpen, disab
     </> : exercise ? <div className="exercise-choice">
       <ExerciseDetails exercise={exercise}/>
       <button type="button" className="exercise-link" disabled={disabled} onClick={() => onChoose(null)}>Clear</button>
-    </div> : <div className="meta">Leave blank to log a general session.</div>}
+    </div> : <div className="meta">You can save a session without choosing an exercise.</div>}
   </div>
 }

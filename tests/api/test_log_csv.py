@@ -1,3 +1,6 @@
+import csv
+import io
+
 from fastapi.testclient import TestClient
 
 from main import app
@@ -17,7 +20,11 @@ def test_month_import_preview_retry_and_export(client, summary):
     assert client.post(BASE, json=data).status_code == 409
     assert summary("2026-02-28")["today"]["load"]["chronic"] == 1260
     url = "/api/logs/export.csv?start=2026-02-01&end=2026-02-28"
-    assert len(client.get(url).text.splitlines()) == 57
+    imported, = summary("2026-02-28")["exercise_logs"]
+    assert (imported["session_type"], imported["source"]) == ("general", "csv")
+    report = list(csv.DictReader(io.StringIO(client.get(url).text)))
+    assert len(report) == 56
+    assert {(r["session_type"], r["source"]) for r in report if r["type"] == "exercise"} == {("general", "csv")}
     with TestClient(app, base_url="https://testserver",
                     headers={"X-Requested-With": "XMLHttpRequest"}) as other:
         assert other.get(url).status_code == 401

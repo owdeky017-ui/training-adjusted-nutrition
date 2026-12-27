@@ -115,12 +115,13 @@ def exercise_backend(engine):
         exercise, = client.get("/api/exercises", params={"q": "barbell glutes"}).json()
         assert exercise["name"] == "Barbell Squat"
         workout = client.post("/api/exercise", json={
-            "on_date": "2026-11-28", "exercise_id": exercise["id"], "duration_min": 30, "rpe": 6,
+            "on_date": "2026-11-28", "exercise_id": exercise["id"], "session_type": "strength", "duration_min": 30, "rpe": 6,
         })
         workout.raise_for_status()
         log_id = workout.json()["id"]
         records = client.get("/api/summary?on_date=2026-11-28").json()["exercise_logs"]
         added = next(row for row in records if row["id"] == log_id)
+        assert added["session_type"] == "strength" and added["source"] == "manual"
         assert added["exercise"] == exercise and added["session_rpe"] == 180
         client.delete(f"/api/exercise/{log_id}").raise_for_status()
         assert client.get("/api/exercises?q=squat").json() == [exercise]

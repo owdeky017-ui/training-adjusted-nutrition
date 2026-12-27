@@ -59,11 +59,11 @@ def test_bad_exercise_id_is_rejected_without_writing(client, summary, invalid):
 
 def test_free_and_linked_session_load_and_deletion(client, summary, session):
     exercise, = client.get("/api/exercises?q=squat").json()
-    free = {**SESSION, "duration_min": 60, "rpe": 7}
+    free = {**SESSION, "duration_min": 60, "rpe": 7, "session_type": "basketball"}
     client.post("/api/exercise", json=free).raise_for_status()
     before = summary(DAY)
     assert before["today"]["load"]["acute"] == 420
-    result = client.post("/api/exercise", json={**SESSION, "exercise_id": exercise["id"]})
+    result = client.post("/api/exercise", json={**SESSION, "exercise_id": exercise["id"], "session_type": "strength"})
     result.raise_for_status()
     saved = result.json()
     assert saved["session_rpe"] == 180
@@ -73,6 +73,8 @@ def test_free_and_linked_session_load_and_deletion(client, summary, session):
     assert current["today"]["load"]["acute"] == 600
     linked, unlinked = current["exercise_logs"]
     assert linked["exercise"] == exercise and linked["id"] == saved["id"]
+    assert (linked["session_type"], linked["source"]) == ("strength", "manual")
+    assert (unlinked["session_type"], unlinked["source"]) == ("basketball", "manual")
     assert linked["exercise_id"] == 1 and unlinked.get("exercise") is None
     assert summary("2026-12-21")["exercise_logs"] == []
     client.delete(f"/api/exercise/{saved['id']}").raise_for_status()
@@ -80,7 +82,17 @@ def test_free_and_linked_session_load_and_deletion(client, summary, session):
     assert client.get("/api/exercises").json() == [exercise]
 
 
+def test_historical_metadata_is_unknown_and_load_is_preserved(session, summary):
+    session.add(ExerciseLog(user_id=1, performed_at=f"{DAY}T09:00:00", duration_min=20, rpe=5))
+    session.commit()
+    data = summary(DAY)
+    old, = data["exercise_logs"]
+    assert old["session_type"] is None and old["source"] is None
+    assert old["session_rpe"] == data["today"]["load"]["acute"] == 100
+
+
 def test_cannot_inject_another_owner_or_forge_catalogue_details(client, summary):
-    for extra in [{"user_id": 2}, {"exercise": {"name": "Fake"}}, {"met": 42}]:
+    for extra in [{"user_id": 2}, {"exercise": {"name": "Fake"}}, {"met": 42},
+                  {"source": "csv"}, {"session_type": "unknown"}, {"exercise_ids": [1, 2]}]:
         assert client.post("/api/exercise", json={**SESSION, "exercise_id": 1, **extra}).status_code == 422
     assert summary(DAY)["exercise_logs"] == []

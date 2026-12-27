@@ -22,7 +22,7 @@ def test_compact_iso_date_round_trips_through_both_logs(client, summary):
     workout = data["exercise_logs"][0]
     assert isinstance(workout.pop("id"), int)
     assert workout == {
-        "performed_at": f"{day}T18:00:00",
+        "performed_at": f"{day}T18:00:00", "session_type": "general", "source": "manual",
         "duration_min": 60, "rpe": 7, "session_rpe": 420,
     }
     assert data["today"]["load"]["acute"] == 420

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { post, request } from './api'
 import ExercisePicker from './ExercisePicker'
+import { sessionTypes } from './sessionLabels'
 
 export function FoodForm({ day, refresh }) {
   const [text, setText] = useState('')
@@ -99,7 +100,8 @@ export function TrainingForm({ day, refresh }) {
     setBusy(true)
     try {
       const result = await post('/exercise', {
-        on_date:day, duration_min:minutes.valueAsNumber, rpe:rpe.valueAsNumber, exercise_id:exercise?.id
+        on_date: day, session_type: form.elements.sessionType.value,
+        duration_min: minutes.valueAsNumber, rpe: rpe.valueAsNumber, exercise_id: exercise?.id
       })
       form.reset()
       setExercise(null)
@@ -112,7 +114,14 @@ export function TrainingForm({ day, refresh }) {
     <h2>Log Training Session (session-RPE)</h2>
     <ExercisePicker exercise={exercise} onChoose={choose} open={picking} disabled={busy}
       onOpen={value => { setPicking(value); setMessage('') }}/>
+    <p className="meta">Enter minutes and RPE for the whole session.</p>
     <form onSubmit={submit} noValidate>
+      <label className="session-type">Session type
+        <select name="sessionType" defaultValue="general" disabled={busy}>
+          {Object.entries(sessionTypes).map(([value, name]) =>
+            <option key={value} value={value}>{name}</option>)}
+        </select>
+      </label>
       <input type="number" name="minutes" min="5" max="600" step="5" required aria-label="Minutes" placeholder="Minutes (e.g. 60)"/>
       <input type="number" name="rpe" min="1" max="10" step=".5" required aria-label="RPE" placeholder="RPE 1–10"/>
       <button className="btn btn-primary" disabled={busy || picking}>Add Session</button>

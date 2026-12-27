@@ -4,6 +4,7 @@ import { request, signOut } from './api'
 import { FoodForm, TrainingForm, Transfers } from './Entries'
 import dashboardCss from '../../static/index.css?inline'
 import { ExerciseDetails } from './ExercisePicker'
+import { sessionSources, sessionTypes } from './sessionLabels'
 import './extras.css'
 
 const nutrients = [
@@ -120,12 +121,16 @@ function Logs({ data, refresh }) {
         {data.exercise_logs.length ? <ul className="training-records">
           {data.exercise_logs.map(row => <li className="training-record" key={row.id}>
             <div className="exercise-row">
-              {row.exercise ? <ExerciseDetails exercise={row.exercise}/> : <strong>General session</strong>}
+              {row.exercise ? <ExerciseDetails exercise={row.exercise}/> : <strong>{sessionTypes[row.session_type] ?? 'Type not recorded'}</strong>}
               <button className="btn-del" aria-label={'Delete exercise ' + row.id} disabled={busy}
                 onClick={() => remove('/exercise/' + row.id)}>×</button>
             </div>
+            <p className="meta">
+              {row.exercise && (sessionTypes[row.session_type] ?? 'Type not recorded') + ' · '}
+              {sessionSources[row.source] ?? 'Source not recorded'}
+            </p>
             <div className="session-values">
-              <span>{row.performed_at.slice(11,16)}</span>
+              <span>{row.performed_at.slice(0,10)}</span>
               <span>{row.duration_min ?? '–'} min</span><span>RPE {row.rpe ?? '–'}</span>
               <strong>Load {row.session_rpe ?? '–'}</strong>
             </div>

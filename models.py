@@ -181,3 +181,5 @@ class ExerciseLog(Base):
     volume_load: Mapped[float | None]
     trimp: Mapped[float | None]
     created_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
+    session_type: Mapped[str | None]
+    source: Mapped[str | None]
