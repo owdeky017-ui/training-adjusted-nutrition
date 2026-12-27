@@ -27,6 +27,13 @@ def session_rpe(rpe, minutes):
     return round(float(rpe) * float(minutes), 1)
 
 
+def strength_volume(sets, reps, weight_kg):
+    """Total external weight for uniform sets of one exercise, in kilograms."""
+    if None in (sets, reps, weight_kg):
+        return None
+    return round(sets * reps * weight_kg, 2)
+
+
 def tanaka_hr_max(age):
     """Age-predicted maximum heart rate."""
     return round(208.0 - 0.7 * float(age), 1)

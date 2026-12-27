@@ -8,6 +8,8 @@ from sqlalchemy.orm import load_only
 from domain.load import session_rpe
 from models import Exercise
 
+SESSION_DETAILS = ("sets", "reps", "weight_kg", "volume_load", "distance_km", "workout_kcal")
+
 EXERCISE_DETAILS = load_only(
     Exercise.id, Exercise.name, Exercise.equipment, Exercise.primary_muscles, Exercise.met
 )
@@ -52,6 +54,11 @@ def logged_session(log, exercise):
         "duration_min": log.duration_min, "rpe": log.rpe,
         "session_rpe": session_rpe(log.rpe, log.duration_min),
     }
+    # Historical rows may have recorded strength values before session types existed.
+    for field in SESSION_DETAILS:
+        value = getattr(log, field)
+        if value is not None:
+            result[field] = value
     if exercise is not None:
         result.update(exercise_id=exercise.id, exercise=describe_exercise(exercise))
     return result

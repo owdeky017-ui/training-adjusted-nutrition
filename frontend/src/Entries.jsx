@@ -76,7 +76,23 @@ export function FoodForm({ day, refresh }) {
   </section>
 }
 
+const strengthFields = [
+  {name: 'sets', label: 'Sets', min: 1, max: 100, step: 1},
+  {name: 'reps', label: 'Reps per set', min: 1, max: 1000, step: 1},
+  {name: 'weight_kg', label: 'Weight (kg)', min: 0, max: 2000, step: 0.01},
+]
+const distanceField = {name: 'distance_km', label: 'Distance (km)', min: 0.001, max: 1000, step: 0.001}
+const energyField = {name: 'workout_kcal', label: 'Workout energy (kcal)', min: 0, max: 20000, step: 1}
+
+function optionalFields(type) {
+  if (type === 'strength') return [...strengthFields, energyField]
+  if (type === 'running' || type === 'cycling') return [distanceField, energyField]
+  return [energyField]
+}
+
 export function TrainingForm({ day, refresh }) {
+  const [sessionType, setSessionType] = useState('general')
+  const fields = optionalFields(sessionType)
   const [exercise, setExercise] = useState(null)
   const [picking, setPicking] = useState(false)
   function choose(item) {
@@ -97,13 +113,23 @@ export function TrainingForm({ day, refresh }) {
         return setMessage('Enter ' + field.min + '–' + field.max + ' ' + label + ' in steps of ' + field.step + '.')
       }
     }
+    const details = {}
+    for (const {name, label} of fields) {
+      const input = form.elements[name]
+      if (!input.validity.valid) {
+        input.focus()
+        return setMessage(label + ' must be ' + input.min + '–' + input.max + ' in steps of ' + input.step + '.')
+      }
+      if (input.value !== '') details[name] = input.valueAsNumber
+    }
     setBusy(true)
     try {
       const result = await post('/exercise', {
-        on_date: day, session_type: form.elements.sessionType.value,
-        duration_min: minutes.valueAsNumber, rpe: rpe.valueAsNumber, exercise_id: exercise?.id
+        on_date: day, session_type: sessionType, exercise_id: exercise?.id,
+        duration_min: minutes.valueAsNumber, rpe: rpe.valueAsNumber, ...details
       })
       form.reset()
+      setSessionType('general')
       setExercise(null)
       setMessage('Session saved. Load ' + result.session_rpe + '.')
       refresh()
@@ -115,15 +141,31 @@ export function TrainingForm({ day, refresh }) {
     <ExercisePicker exercise={exercise} onChoose={choose} open={picking} disabled={busy}
       onOpen={value => { setPicking(value); setMessage('') }}/>
     <p className="meta">Enter minutes and RPE for the whole session.</p>
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} onInput={() => setMessage('')} noValidate>
       <label className="session-type">Session type
-        <select name="sessionType" defaultValue="general" disabled={busy}>
+        <select name="sessionType" value={sessionType} disabled={busy}
+          onChange={event => setSessionType(event.target.value)}>
           {Object.entries(sessionTypes).map(([value, name]) =>
             <option key={value} value={value}>{name}</option>)}
         </select>
       </label>
-      <input type="number" name="minutes" min="5" max="600" step="5" required aria-label="Minutes" placeholder="Minutes (e.g. 60)"/>
-      <input type="number" name="rpe" min="1" max="10" step=".5" required aria-label="RPE" placeholder="RPE 1–10"/>
+      <div className="training-inputs">
+        <label>Minutes
+          <input type="number" name="minutes" min="5" max="600" step="5" required placeholder="e.g. 60" disabled={busy}/>
+        </label>
+        <label>RPE
+          <input type="number" name="rpe" min="1" max="10" step=".5" required placeholder="1–10" disabled={busy}/>
+        </label>
+      </div>
+      <fieldset className="training-details" key={sessionType} disabled={busy}>
+        <legend>Optional details</legend>
+        <div className="training-inputs">
+          {fields.map(({label, ...props}) => <label key={props.name}>{label}
+            <input type="number" {...props}/>
+          </label>)}
+        </div>
+        {sessionType === 'strength' && <p className="meta">Use the same reps and external weight for each set.</p>}
+      </fieldset>
       <button className="btn btn-primary" disabled={busy || picking}>Add Session</button>
     </form>
     <div role="status" className="feedback">{message}</div>

@@ -20,7 +20,7 @@ from models import Exercise, ExerciseLog, Food, FoodLog
 from domain.exercises import EXERCISE_DETAILS, find_exercises, logged_session
 from domain.dates import within_days
 from domain.deviation import deviation, empty_intake, intake_by_date
-from domain.load import load_ratio, session_windows
+from domain.load import load_ratio, session_windows, strength_volume
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
 from domain.resolver import MAX_GRAMS, MIN_GRAMS, ConfirmFood, food_result, log_food, preview
@@ -81,7 +81,8 @@ async def validation_error(request: Request, exc: RequestValidationError):
         "csv_text": "CSV text (up to 250,000 characters)", "start": "start date",
         "end": "end date", "raw_text": "food description", "quantity_g": "grams",
         "food_id": "food selection", "exercise_id": "exercise selection", "q": "search text",
-        "session_type": "session type",
+        "session_type": "session type", "sets": "sets", "reps": "reps per set",
+        "distance_km": "distance in km", "workout_kcal": "workout energy in kcal",
         "duration_min": "minutes", "rpe": "RPE", "on_date": "date", "days": "days",
     }
     fields = sorted({key for error in exc.errors() for key in error["loc"] if key in labels})
@@ -129,6 +130,19 @@ class ExerciseInput(BaseModel):
     duration_min: float = Field(..., gt=0, le=600)
     rpe: float = Field(..., ge=1, le=10)
     on_date: str = Field(default_factory=default_date)
+    sets: int | None = Field(default=None, strict=True, ge=1, le=100)
+    reps: int | None = Field(default=None, strict=True, ge=1, le=1000)
+    weight_kg: float | None = Field(default=None, strict=True, ge=0, le=2000, multiple_of=0.01)
+    distance_km: float | None = Field(default=None, strict=True, ge=0.001, le=1000, multiple_of=0.001)
+    workout_kcal: int | None = Field(default=None, strict=True, ge=0, le=20000)
+
+    @model_validator(mode="after")
+    def check_activity_fields(self):
+        if self.session_type != "strength" and any(v is not None for v in (self.sets, self.reps, self.weight_kg)):
+            raise ValueError("Sets, reps and weight require strength training.")
+        if self.distance_km is not None and self.session_type not in ("running", "cycling"):
+            raise ValueError("Distance requires running or cycling.")
+        return self
 
 
 def _parse_date(value):
@@ -371,8 +385,8 @@ def add_exercise(payload: ExerciseInput, account: CurrentAccount):
                 raise HTTPException(422, "Exercise unavailable. Choose another or clear the selection.")
         log = ExerciseLog(
             user_id=account.id, performed_at=f"{day}T18:00:00",
-            session_type=payload.session_type, source="manual",
-            exercise_id=payload.exercise_id, duration_min=payload.duration_min, rpe=payload.rpe,
+            source="manual", **payload.model_dump(exclude={"on_date"}),
+            volume_load=strength_volume(payload.sets, payload.reps, payload.weight_kg),
         )
         session.add(log)
         session.flush()

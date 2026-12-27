@@ -223,6 +223,23 @@ def test_session_fields_round_trip_preserves_historical_rows(legacy_db):
         assert db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall() == history
 
 
+def test_session_details_upgrade_preserves_earlier_strength_data(legacy_db):
+    command.upgrade(config(), "0006")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        history = db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall()
+        assert db.execute("SELECT sets, reps, weight_kg, volume_load FROM exercise_log").fetchone() == (
+            4, 8, 80, 2560
+        )
+    command.upgrade(config(), "0007")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall() == [
+            (*row, None, None) for row in history
+        ]
+    command.downgrade(config(), "0006")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall() == history
+
+
 def test_portion_source_upgrade_preserves_old_scores_and_rows(legacy_db):
     command.upgrade(config(), "0004")
     with closing(sqlite3.connect(legacy_db)) as db:
