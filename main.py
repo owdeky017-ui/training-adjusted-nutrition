@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,7 +17,9 @@ from auth import CurrentAccount, lookup_account, router as auth_router
 from database import SessionLocal, database_path, postgres_engine
 from log_csv import router as csv_router
 from models import Exercise, ExerciseLog, Food, FoodLog
-from domain.exercises import EXERCISE_DETAILS, find_exercises, logged_session
+from domain.exercises import (
+    EXERCISE_DETAILS, browse_exercises, exercise_detail, exercise_filters, find_exercises, logged_session,
+)
 from domain.dates import within_days
 from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.load import load_ratio, session_windows, strength_volume
@@ -81,6 +83,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
         "csv_text": "CSV text (up to 250,000 characters)", "start": "start date",
         "end": "end date", "raw_text": "food description", "quantity_g": "grams",
         "food_id": "food selection", "exercise_id": "exercise selection", "q": "search text",
+        "muscle": "primary muscle", "equipment": "equipment", "level": "difficulty", "page": "page",
         "session_type": "session type", "sets": "sets", "reps": "reps per set",
         "distance_km": "distance in km", "workout_kcal": "workout energy in kcal",
         "duration_min": "minutes", "rpe": "RPE", "on_date": "date", "days": "days",
@@ -374,6 +377,29 @@ def exercise_library(account: CurrentAccount, q: str = Query(default="", max_len
     """Search the shared catalogue without exposing any training records."""
     with SessionLocal() as session:
         return find_exercises(session, q)
+
+
+@app.get("/api/exercises/filters")
+def library_filters(account: CurrentAccount):
+    with SessionLocal() as session:
+        return exercise_filters(session)
+
+
+@app.get("/api/exercises/library")
+def library_page(account: CurrentAccount, q: str = Query("", max_length=100),
+                 muscle: str = Query("", max_length=80), equipment: str = Query("", max_length=80),
+                 level: str = Query("", max_length=80), page: int = Query(1, ge=1, le=1_000_000)):
+    with SessionLocal() as session:
+        return browse_exercises(session, q, muscle.strip(), equipment.strip(), level.strip(), page)
+
+
+@app.get("/api/exercises/{exercise_id}")
+def library_detail(account: CurrentAccount, exercise_id: int = PathParam(gt=0, le=2_147_483_647)):
+    with SessionLocal() as session:
+        result = exercise_detail(session, exercise_id)
+    if result is None:
+        raise HTTPException(404, "Exercise not found.")
+    return result
 
 
 @app.post("/api/exercise")

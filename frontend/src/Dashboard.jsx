@@ -4,6 +4,7 @@ import { request, signOut } from './api'
 import { FoodForm, TrainingForm, Transfers } from './Entries'
 import dashboardCss from '../../static/index.css?inline'
 import { ExerciseDetails } from './ExercisePicker'
+import ExerciseLibrary from './ExerciseLibrary'
 import { sessionSources, sessionTypes } from './sessionLabels'
 import './extras.css'
 
@@ -173,7 +174,12 @@ function validDashboardDay(value) {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value
 }
 
-export default function Dashboard({ context }) {
+export default function Dashboard({ context, libraryOpen }) {
+  const [incoming, setIncoming] = useState(null)
+  function selectExercise(item) {
+    setIncoming(item)
+    location.hash = 'home'
+  }
   const [day, setSelectedDay] = useState(() => {
     const initial = new URLSearchParams(location.search).get('on_date')
     return validDashboardDay(initial) ? initial : context.default_date
@@ -182,7 +188,10 @@ export default function Dashboard({ context }) {
   const [revision, setRevision] = useState(0)
   const [error, setError] = useState('')
   function setDay(value) {
-    if (validDashboardDay(value)) setSelectedDay(value)
+    if (validDashboardDay(value)) {
+      setIncoming(null)
+      setSelectedDay(value)
+    }
   }
   useEffect(() => {
     // Replace invalid deep links so refresh and retry agree with the date shown.
@@ -206,10 +215,14 @@ export default function Dashboard({ context }) {
     return () => controller.abort()
   }, [day, revision])
 
-  return <main className="wrap">
+  // Keep the dashboard mounted while browsing so unsaved form fields survive the round trip.
+  return <>
     <style>{dashboardCss}</style>
+    {libraryOpen && <ExerciseLibrary day={day} onChoose={selectExercise}/>}
+    <main className="wrap" hidden={libraryOpen}>
     <div className="controls user">
       <span className="meta">{context.account.email}</span>
+      <a className="btn" href="#exercises">Exercise library</a>
       <a className="btn" href="#profile">My profile</a>
       <button className="btn" onClick={signOut}>Sign out</button>
     </div>
@@ -231,10 +244,14 @@ export default function Dashboard({ context }) {
       <div key={day}>
         <div className="status-bar">{day} · {data.profile.weight_kg} kg · {data.profile.height_cm} cm · {data.profile.age}y · {data.profile.sex} · Activity {data.profile.activity_factor} · {data.food_count} foods</div>
         <Targets today={data.today}/>
-        <div className="grid-2"><FoodForm day={day} refresh={refresh}/><TrainingForm day={day} refresh={refresh}/></div>
+        <div className="grid-2">
+          <FoodForm day={day} refresh={refresh}/>
+          <TrainingForm day={day} refresh={refresh} incoming={libraryOpen ? null : incoming} setIncoming={setIncoming}/>
+        </div>
         <Trend series={data.series}/>
         <Logs data={data} refresh={refresh}/>
         <Transfers start={data.series[0].date} end={day} refresh={refresh}/>
       </div>}
-  </main>
+    </main>
+  </>
 }

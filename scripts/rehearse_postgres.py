@@ -114,6 +114,14 @@ def exercise_backend(engine):
             assert result["candidates"] == []
         exercise, = client.get("/api/exercises", params={"q": "barbell glutes"}).json()
         assert exercise["name"] == "Barbell Squat"
+        filters = client.get("/api/exercises/filters").json()
+        assert "glutes" in filters["muscles"]
+        library = client.get("/api/exercises/library", params={
+            "muscle": "glutes", "equipment": "barbell", "level": "intermediate", "q": "squat",
+        }).json()
+        assert library["total"] == 1 and library["items"][0]["id"] == exercise["id"]
+        detail = client.get(f"/api/exercises/{exercise['id']}").json()
+        assert detail["instructions"] is None and "image_urls" not in detail
         workout = client.post("/api/exercise", json={
             "on_date": "2026-11-28", "exercise_id": exercise["id"], "session_type": "strength",
             "duration_min": 30, "rpe": 6, "sets": 4, "reps": 8, "weight_kg": 80, "workout_kcal": 225,
