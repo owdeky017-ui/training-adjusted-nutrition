@@ -615,3 +615,115 @@ test('the 20-result hint disappears after narrowing the search', async ({page}) 
   await expect(page.locator('.exercise-results button')).toHaveCount(1)
   await expect(hint).toHaveCount(0)
 })
+
+test('library filters keep the pending session and save exactly one chosen exercise', async ({page}) => {
+  await signIn(page)
+  const day = '2027-01-08'
+  await page.getByLabel('Dashboard date').fill(day)
+  await expect(page.locator('.status-bar')).toContainText(day)
+  const form = page.locator('.training-form')
+  await form.getByLabel('Session type').selectOption('strength')
+  for (const [label,value] of [['Minutes','24'],['RPE','6'],['Sets','3'],['Reps per set','10'],['Weight (kg)','20']]) {
+    await form.getByLabel(label,{exact:true}).fill(value)
+  }
+  let writes = 0
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/exercise')) writes++
+  })
+  await form.getByRole('link',{name:/Open full library/}).click()
+  await expect(page).toHaveURL(/on_date=2027-01-08#exercises$/)
+  const lib = page.locator('.library')
+  await lib.getByLabel('Primary muscle').selectOption('chest')
+  await lib.getByLabel('Equipment').selectOption('barbell')
+  await lib.getByLabel('Difficulty').selectOption('intermediate')
+  await lib.getByLabel('Search exercises').fill('bench')
+  await expect(lib.locator('.lib-row')).toHaveCount(1)
+  await lib.locator('.lib-row').click()
+  const detail = lib.getByRole('region',{name:'Exercise details'})
+  await expect(detail.getByRole('heading',{name:'Barbell Bench Press'})).toBeVisible()
+  await expect(detail).toContainText('No instructions recorded')
+  await expect(detail).toContainText('Video demonstration unavailable')
+  await expect(lib.locator('img,video,iframe')).toHaveCount(0)
+  await detail.getByText('Add to training').click()
+  await expect(form.locator('.exercise-choice')).toContainText('Barbell Bench Press')
+  await expect(form.getByLabel('Minutes')).toHaveValue('24')
+  await expect(form.getByLabel('Session type')).toHaveValue('strength')
+  await expect(page.getByLabel('Dashboard date')).toHaveValue(day)
+  expect(writes).toBe(0)
+  await form.getByText('Add Session').click()
+  const row = page.locator('.training-record')
+  await expect(row).toContainText('Volume 600 kg')
+  await page.reload()
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText('Barbell Bench Press')
+  await expect(row).toContainText('Load 144')
+  expect(writes).toBe(1)
+})
+
+test('library mobile navigation retains filters, handles empty results and retries a missing detail', async ({page}) => {
+  await page.setViewportSize({width:390,height:844})
+  await signIn(page)
+  await page.goto('/ui/#exercises')
+  const lib = page.locator('.library')
+  const search = lib.getByLabel('Search exercises')
+  await search.fill('zzzz-unlisted')
+  await expect(lib.getByText('No exercises found')).toBeVisible()
+  await lib.getByText('Show all exercises').click()
+  await expect(search).toHaveValue('')
+  await lib.getByLabel('Primary muscle').selectOption('glutes')
+  await search.fill('squat')
+  await expect(lib.locator('.lib-row')).toHaveCount(1)
+  await page.route('**/api/exercises/1', route =>
+    route.fulfill({status:503, json:{detail:'Detail temporarily unavailable.'}}), {times:1})
+  await lib.getByRole('button',{name:/Barbell Squat/}).click()
+  const detail = lib.locator('.lib-detail')
+  await expect(detail.getByRole('alert')).toContainText('temporarily unavailable')
+  await expect(detail.getByText('Add to training')).toHaveCount(0)
+  await detail.getByRole('button',{name:'Retry'}).click()
+  await expect(detail.locator('h2')).toHaveText('Barbell Squat')
+  await detail.getByText(/Back to results/).click()
+  await expect(search).toHaveValue('squat')
+  await expect(lib.getByLabel('Primary muscle')).toHaveValue('glutes')
+  await expect(lib.locator('.lib-row')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await lib.getByRole('button',{name:/Barbell Squat/}).click()
+  await detail.getByText('Add to training').click()
+  await expect(page.locator('.exercise-choice')).toContainText('Barbell Squat')
+  await page.getByRole('link',{name:'Exercise library'}).click()
+  await lib.getByRole('link',{name:/Dashboard/}).click()
+  await expect(page.locator('.exercise-choice')).toContainText('Barbell Squat')
+})
+
+test('unavailable catalogue fields stay explicit and slow details cannot select another row', async ({page}) => {
+  await signIn(page)
+  let release
+  const pause = new Promise(resolve => { release = resolve })
+  const unknown = {id:700,name:'Same name',level:null,equipment:null,primary_muscles:[],met:null}
+  const known = {...unknown,id:701,level:'expert',equipment:'barbell'}
+  await page.route('**/api/exercises/library?*',route=>route.fulfill({json:{
+    items:[unknown,known],total:2,page:1,page_size:12
+  }}))
+  await page.route('**/api/exercises/700',async route=>{
+    await pause
+    await route.fulfill({json:unknown})
+  })
+  await page.route('**/api/exercises/701',route=>route.fulfill({json:{
+    ...known, instructions:['Step one','Step two'], secondary_muscles:[],
+  }}))
+  const waiting = page.waitForRequest('**/api/exercises/700')
+  await page.getByRole('link',{name:'Exercise library'}).click()
+  await waiting
+  const lib = page.locator('.library')
+  const detail = lib.locator('.lib-detail')
+  try {
+    await expect(lib.locator('.lib-row').first()).toContainText('Difficulty unknown')
+    await lib.locator('.lib-row').last().click()
+    await expect(detail.locator('li')).toHaveText(['Step one','Step two'])
+  } finally { release() }
+  await expect(detail).toContainText('#701')
+  await expect(detail).toContainText('None listed')
+  await lib.locator('.lib-row').first().click()
+  await expect(detail).toContainText('#700')
+  await expect(detail.locator('dl div').filter({hasText:'Difficulty'})).toContainText('Not recorded')
+  await expect(detail).toContainText('No instructions recorded')
+})

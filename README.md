@@ -186,7 +186,28 @@ labelled Free Exercise DB entry. Try `dumbbell chest` and save **Dumbbell
 Bench Press**. Search and linked log responses include `catalogue` for these
 imports. The session's own `source` still describes how the user recorded it.
 The existing picker suggests narrowing the search when it shows 20 results.
-A separate detail page is planned.
+
+### Stage 2.3.2 · Browse the exercise library
+
+After building the React app, sign in and open **Exercise library** at
+`/ui/#exercises` or **Open full library** in the training form. The original
+quick picker remains available. The library uses three authenticated reads.
+
+- `GET /api/exercises/filters` lists primary muscles, equipment and levels found locally.
+- `GET /api/exercises/library?q=bench&muscle=chest&equipment=dumbbell&level=beginner&page=1`
+  combines text search with exact filters and returns up to 12 items, total count,
+  page and page size. Results are ordered by name and ID.
+- `GET /api/exercises/{exercise_id}` returns one exercise and its ordered steps.
+  Desktop previews the first result. On a phone, tap a row to open the details.
+
+With the optional catalogue, try **Dumbbell Bench Press**. **Add to training**
+returns one exercise to the current session draft. Only **Add Session** saves
+the log and contributes load. Switching between the dashboard and the library
+keeps unsaved entries in the mounted form. Reloading discards unsaved edits.
+
+Missing metadata and instructions are labelled. The page shows a static
+placeholder for demonstrations. See the [media rights review](docs/exercise-media.md)
+for candidate sources and the proposed review process.
 
 ## Remaining nutrients
 

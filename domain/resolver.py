@@ -69,9 +69,9 @@ def food_result(record):
     return dict(record, confidence=None, evidence=describe_food(record))
 
 _WEIGHT_RE = re.compile(r"^\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(kg|grams?|g)\s+(.+)$", re.I)
-_COUNT_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+)|[a-z]+)\s+(?:a\s+)?([a-z].*)", re.I)
+_COUNT_RE = re.compile(r"([+-]?(?:\d+(?:\.\d+)?|\.\d+)|[a-z]+)\s+(?:an?\s+)?([a-z].*)", re.I)
 _PORTION_RE = re.compile(
-    r"(?P<num>\d+(?:\.\d+)?|[a-z]+)\s+(?:a\s+)?(?P<unit>[a-z]+)(?:\s+(?:of\s+)?(?P<rest>.+))?",
+    r"(?P<num>\d+(?:\.\d+)?|[a-z]+)\s+(?:an?\s+)?(?P<unit>[a-z]+)(?:\s+(?:of\s+)?(?P<rest>.+))?",
     re.I,
 )
 
@@ -103,7 +103,9 @@ def _measure(text):
     count = NUMBER_WORDS.get(number) if number.isalpha() else float(number)
     unit = m["unit"].lower()
     unit = UNIT_ALIASES.get(unit, unit)
-    if count is None or (unit not in GENERIC_GRAMS and unit not in LABEL_ONLY_UNITS):
+    # The label "1 egg" defines a serving. In "3 egg whites", egg belongs to the name.
+    if (count is None or (unit not in GENERIC_GRAMS and unit not in LABEL_ONLY_UNITS)
+            or (unit == "egg" and m["rest"])):
         return None
     return count, unit, m["rest"]
 
@@ -202,11 +204,14 @@ def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None
     else:
         grams, source = 100.0, "fallback"
 
-    # Apply the same limits to portions and catalogue defaults before rounding.
+    # Validate both values before rounding, even if they look identical on screen.
     if not MIN_GRAMS <= grams <= MAX_GRAMS:
         return None
-    if reviewed_grams is not None and round(reviewed_grams, 1) != round(grams, 1):
-        grams, source = reviewed_grams, "manual"
+    if reviewed_grams is not None:
+        if not MIN_GRAMS <= reviewed_grams <= MAX_GRAMS:
+            return None
+        if round(reviewed_grams, 1) != round(grams, 1):
+            grams, source = reviewed_grams, "manual"
 
     def scaled(value):
         return None if value is None else round(value * (grams / 100.0), 1)

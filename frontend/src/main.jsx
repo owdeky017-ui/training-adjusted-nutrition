@@ -34,7 +34,7 @@ function App() {
   const { account } = context
   if (!account?.profile_ready) return <Account key={page} account={account} signup={page === '#register' && !account}/>
   if (page === '#profile') return <Profile account={account}/>
-  return <Dashboard context={context}/>
+  return <Dashboard context={context} libraryOpen={page === '#exercises'}/>
 }
 
 createRoot(document.getElementById('root')).render(<App/>)

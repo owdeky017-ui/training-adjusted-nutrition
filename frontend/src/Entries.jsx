@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { post, request } from './api'
 import ExercisePicker from './ExercisePicker'
 import { sessionTypes } from './sessionLabels'
@@ -90,7 +90,8 @@ function optionalFields(type) {
   return [energyField]
 }
 
-export function TrainingForm({ day, refresh }) {
+export function TrainingForm({ day, refresh, incoming, setIncoming }) {
+  const section = useRef(null)
   const [sessionType, setSessionType] = useState('general')
   const fields = optionalFields(sessionType)
   const [exercise, setExercise] = useState(null)
@@ -102,6 +103,13 @@ export function TrainingForm({ day, refresh }) {
     setPicking(false)
     setMessage('')
   }
+  useEffect(() => {
+    if (!incoming || busy) return
+    choose(incoming)
+    setIncoming(null)
+    section.current.focus({preventScroll:true})
+    section.current.scrollIntoView({block:'center'})
+  }, [incoming, setIncoming, busy])
   async function submit(e) {
     e.preventDefault()
     if (busy || picking) return
@@ -130,8 +138,9 @@ export function TrainingForm({ day, refresh }) {
     } catch (error) { setMessage(error.message) }
     finally { setBusy(false) }
   }
-  return <section className="card training-form">
+  return <section className="card training-form" ref={section} tabIndex={-1}>
     <h2>Log Training Session (session-RPE)</h2>
+    <a className="exercise-link library-link" href="#exercises">Open full library →</a>
     <ExercisePicker exercise={exercise} onChoose={choose} open={picking} disabled={busy}
       onOpen={value => { setPicking(value); setMessage('') }}/>
     <p className="meta">Enter minutes and RPE for the whole session.</p>

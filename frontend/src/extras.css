@@ -62,3 +62,6 @@ button:disabled { opacity: .6; cursor: default }
 .training-details legend { padding: 0 5px; font-size: .8rem; color: var(--muted); }
 .training-details .meta { margin: 8px 0 0; font-size: .78rem; }
 .training-form .btn-primary { margin-left: auto; }
+
+.training-form .library-link { display: inline-block; font-size: .85rem; margin-bottom: 6px; text-decoration: none; }
+.training-form:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
