@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { post, request } from './api'
 import ExercisePicker from './ExercisePicker'
+import { HeartRateFields, readHeartRate } from './HeartRate'
 import { sessionTypes } from './sessionLabels'
 
 export function FoodForm({ day, refresh }) {
@@ -90,7 +91,8 @@ function optionalFields(type) {
   return [energyField]
 }
 
-export function TrainingForm({ day, refresh, incoming, setIncoming }) {
+export function TrainingForm({ day, age, refresh, incoming, setIncoming }) {
+  const [heartRevision, setHeartRevision] = useState(0)
   const section = useRef(null)
   const [sessionType, setSessionType] = useState('general')
   const fields = optionalFields(sessionType)
@@ -128,9 +130,11 @@ export function TrainingForm({ day, refresh, incoming, setIncoming }) {
     setBusy(true)
     try {
       const result = await post('/exercise', {
-        on_date: day, session_type: sessionType, exercise_id: exercise?.id, ...values
+        on_date: day, session_type: sessionType, exercise_id: exercise?.id, ...values,
+        heart_rate: readHeartRate(form),
       })
       form.reset()
+      setHeartRevision(n => n + 1)
       setSessionType('general')
       setExercise(null)
       setMessage('Session saved. Load ' + result.session_rpe + '.')
@@ -169,6 +173,7 @@ export function TrainingForm({ day, refresh, incoming, setIncoming }) {
         </div>
         {sessionType === 'strength' && <p className="meta">Use the same reps and external weight for each set.</p>}
       </fieldset>
+      <HeartRateFields key={heartRevision} age={age} busy={busy}/>
       <button className="btn btn-primary" disabled={busy || picking}>Add Session</button>
     </form>
     <div role="status" className="feedback">{message}</div>

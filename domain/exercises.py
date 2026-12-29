@@ -5,6 +5,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import load_only
 
+from domain.heart_rate import saved_heart_rate
 from domain.load import session_rpe
 from models import Exercise
 
@@ -118,6 +119,9 @@ def logged_session(log, exercise):
         value = getattr(log, field)
         if value is not None:
             result[field] = value
+    rates = saved_heart_rate(log)
+    if rates:
+        result["heart_rate"] = rates
     if exercise is not None:
         result.update(exercise_id=exercise.id, exercise=describe_exercise(exercise))
     return result
