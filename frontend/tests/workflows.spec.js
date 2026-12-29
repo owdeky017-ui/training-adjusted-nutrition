@@ -728,7 +728,7 @@ test('unavailable catalogue fields stay explicit and slow details cannot select 
   await expect(detail).toContainText('No instructions recorded')
 })
 
-test('session-RPE keeps the weekly baseline when a session crosses the seven-day boundary', async ({page}) => {
+async function startEmptyDashboard(page) {
   // Keep the 28 days empty even when this test is repeated on the same disposable server.
   const headers = {'X-Requested-With':'XMLHttpRequest'}
   await page.request.post('/api/auth/register', {headers, failOnStatusCode:true,
@@ -736,6 +736,10 @@ test('session-RPE keeps the weekly baseline when a session crosses the seven-day
   await page.request.post('/api/auth/setup', {headers, failOnStatusCode:true,
     data:{weight_kg:75, height_cm:175, age:24, sex:'female', activity_factor:1.55}})
   await page.goto('/ui/')
+}
+
+test('session-RPE keeps the weekly baseline when a session crosses the seven-day boundary', async ({page}) => {
+  await startEmptyDashboard(page)
   const date = page.getByLabel('Dashboard date')
   const card = page.locator('section.card').filter({hasText:'Training Load (session-RPE)'})
   async function check(day, acute, chronic, ratio, name) {
@@ -779,4 +783,88 @@ test('session-RPE keeps the weekly baseline when a session crosses the seven-day
   await expect(strength).toHaveCount(0)
   await record('2028-02-28', 'strength', 30, 6)
   await check('2028-03-06', 420, 500, '0.84×', 'outside-seven')
+})
+
+async function startHeartSession(page) {
+  await startEmptyDashboard(page)
+  const form = page.locator('.training-form')
+  await form.getByLabel('Minutes').fill('30')
+  await form.getByLabel('RPE',{exact:true}).fill('6')
+  await form.locator('.heart-input summary').click()
+  return form
+}
+
+async function heartShot(locator, name) {
+  if (process.env.HEART_EVIDENCE_DIR) {
+    await locator.screenshot({path:path.join(process.env.HEART_EVIDENCE_DIR, name + '.png')})
+  }
+}
+
+test('heart-rate sources and the estimated maximum survive a profile correction', async ({page}) => {
+  const form = await startHeartSession(page)
+  await form.getByLabel('Session type').selectOption('running')
+  await form.getByLabel('Average (bpm)').fill('150')
+  await form.getByLabel('Average source').selectOption('device_reading')
+  await form.getByLabel('Resting (bpm)').fill('55')
+  await form.getByLabel('Maximum source').selectOption('estimate')
+  await expect(form.locator('.heart-estimate')).toContainText('Age 24')
+  await heartShot(form,'01-input')
+  await form.getByRole('button',{name:'Add Session'}).click()
+  await expect(page.getByText('Acute 180 · Chronic 45')).toBeVisible()
+  await expect(form.locator('.heart-input summary')).toContainText('Optional')
+  const row = page.locator('.training-record')
+  await expect(row).toContainText('191.2 bpm · Estimated · Tanaka, age 24')
+  await expect(row).toContainText('150 bpm · Copied from device')
+  await expect(row).toContainText('55 bpm · Manual entry')
+  await heartShot(row,'02-saved')
+  await page.getByText('My profile').click()
+  await page.getByLabel('Age (years)').fill('30')
+  await page.getByRole('button',{name:'Save changes'}).click()
+  await expect(page.getByText('Profile saved.')).toBeVisible()
+  await page.getByRole('link',{name:/Dashboard/}).click()
+  await page.reload()
+  await expect(page.locator('.status-bar')).toContainText('30y')
+  await expect(row).toContainText('191.2 bpm · Estimated · Tanaka, age 24')
+  await form.locator('.heart-input summary').click()
+  await form.getByLabel('Maximum source').selectOption('estimate')
+  await expect(form.locator('.heart-estimate')).toContainText('Age 30')
+  await form.getByLabel('Minutes').fill('30')
+  await form.getByLabel('RPE',{exact:true}).fill('6')
+  await form.getByLabel('Average (bpm)').fill('150')
+  await form.getByLabel('Resting (bpm)').fill('55')
+  await form.getByRole('button',{name:'Add Session'}).click()
+  await expect(row).toHaveCount(2)
+  await expect(row.first()).toContainText('187 bpm · Estimated · Tanaka, age 30')
+  await expect(row.last()).toContainText('191.2 bpm · Estimated · Tanaka, age 24')
+  await expect(page.getByText('Acute 360 · Chronic 90')).toBeVisible()
+  await heartShot(page.locator('.training-records'),'03-history')
+})
+
+test('phone heart-rate validation retains the draft and allows missing readings', async ({page}) => {
+  await page.setViewportSize({width:390,height:844})
+  const form = await startHeartSession(page)
+  const submit = form.getByRole('button',{name:'Add Session'})
+  const rows = page.locator('.training-record')
+  await form.getByLabel('Average (bpm)').fill('145')
+  await form.getByLabel('Maximum (bpm)').fill('130')
+  await submit.click()
+  await expect(form.getByText(/Average heart rate exceeds/)).toBeVisible()
+  await expect(rows).toHaveCount(0)
+  await heartShot(form,'04-validation')
+  await form.getByLabel('Maximum (bpm)').fill('')
+  await form.getByLabel('Average (bpm)').fill('0')
+  await submit.click()
+  await expect(form.getByText(/needs a value/)).toBeVisible()
+  await form.getByLabel('Average (bpm)').fill('145')
+  await form.getByRole('link',{name:/Open full library/}).click()
+  await page.getByRole('link',{name:/Dashboard/}).click()
+  await expect(form.getByLabel('Average (bpm)')).toHaveValue('145')
+  await submit.click()
+  await expect(rows).toHaveCount(1)
+  await page.reload()
+  await expect(rows).toContainText('145 bpm · Manual entry')
+  await expect(rows.getByText('Not recorded',{exact:true})).toHaveCount(2)
+  await expect(rows).toContainText('Load 180')
+  await heartShot(rows,'05-partial')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })

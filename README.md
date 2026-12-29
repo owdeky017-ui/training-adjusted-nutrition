@@ -32,6 +32,7 @@ session table `login_sessions` from revision `0002`, `profile_history` from
 `0003` and `imported_rows` from `0004`. Revision `0005` adds `portion_source` to
 `food_log`. Revision `0006` adds session type and source to `exercise_log`.
 Revision `0007` adds nullable distance and reported workout energy to the same table.
+Revision `0008` adds seven nullable fields for heart-rate inputs and their origins.
 Back up existing files and upgrade each to head before launching.
 Opening the app requires an existing
 database. Importing the models never creates tables or migrates data.
@@ -73,8 +74,8 @@ seven-day sum is the acute load. The 28-day sum divided by four gives the
 weekly chronic load.
 
 The TRIMP calculator and its tests are available in the domain layer. Use
-`metric="trimp"` to sum stored TRIMP values explicitly. The web form does
-not capture heart rate or populate that column. A zero TRIMP sum alone cannot
+`metric="trimp"` to sum stored TRIMP values explicitly. The React form can save
+heart-rate inputs. It leaves the TRIMP column empty. A zero TRIMP sum alone cannot
 distinguish missing heart-rate data from a rest day.
 
 ### Stage 2.1 · Link one exercise to a session
@@ -216,6 +217,18 @@ the 7- and 28-day calendar windows, the difference between zero and missing
 ACWR, and rounding. Run `python -m pytest -q -rP tests/api/test_session_rpe_baseline.py`
 to compare the per-date queries and dashboard against fixed answers.
 The browser suite also moves a session across the leap-day boundary.
+
+### Stage 3.2 · Save heart rate with the training session
+
+Open **Heart rate** in the React session form. Enter any available readings
+and choose their sources. Leave maximum blank to skip it or explicitly select
+**Estimate from age**. The session keeps the original readings and estimate
+after a profile change. Device values are transcribed by hand. Load still uses
+minutes × RPE. The CSV format is unchanged.
+
+See [the request, storage decisions and replay steps](docs/session-heart-rate.md).
+[Back up and upgrade each existing SQLite file](#existing-files-and-first-setup)
+before starting this version.
 
 ## Remaining nutrients
 

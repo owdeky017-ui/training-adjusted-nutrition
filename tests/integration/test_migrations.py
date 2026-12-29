@@ -255,3 +255,20 @@ def test_portion_source_upgrade_preserves_old_scores_and_rows(legacy_db):
     command.downgrade(config(), "0004")
     with closing(sqlite3.connect(legacy_db)) as db:
         assert db.execute("SELECT * FROM food_log ORDER BY id").fetchall() == history
+
+def test_heart_rate_upgrade_does_not_infer_old_sources(legacy_db):
+    command.upgrade(config(), "0007")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        db.execute("UPDATE exercise_log SET hr_avg=143.5 WHERE id=1")
+        db.commit()
+        history = db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall()
+    command.upgrade(config(), "0008")
+    command.check(config())
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall() == [
+            (*row, None, None, None, None, None, None, None) for row in history
+        ]
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    command.downgrade(config(), "0007")
+    with closing(sqlite3.connect(legacy_db)) as db:
+        assert db.execute("SELECT * FROM exercise_log ORDER BY id").fetchall() == history

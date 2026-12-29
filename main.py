@@ -22,6 +22,7 @@ from domain.exercises import (
 )
 from domain.dates import within_days
 from domain.deviation import deviation, empty_intake, intake_by_date
+from domain.heart_rate import HeartRateInput, ProfileAgeChanged
 from domain.load import load_ratio, session_windows, strength_volume
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
@@ -85,6 +86,7 @@ async def validation_error(request: Request, exc: RequestValidationError):
         "food_id": "food selection", "exercise_id": "exercise selection", "q": "search text",
         "muscle": "primary muscle", "equipment": "equipment", "level": "difficulty", "page": "page",
         "session_type": "session type", "sets": "sets", "reps": "reps per set",
+        "heart_rate": "heart rate (1–300 bpm in steps of 0.1)", "estimate_for_age": "estimate age (18–81)",
         "distance_km": "distance in km", "workout_kcal": "workout energy in kcal",
         "duration_min": "minutes", "rpe": "RPE", "on_date": "date", "days": "days",
     }
@@ -137,6 +139,7 @@ class ExerciseInput(BaseModel):
     reps: int | None = Field(default=None, strict=True, ge=1, le=1000)
     weight_kg: float | None = Field(default=None, strict=True, ge=0, le=2000, multiple_of=0.01)
     distance_km: float | None = Field(default=None, strict=True, ge=0.001, le=1000, multiple_of=0.001)
+    heart_rate: HeartRateInput | None = None
     workout_kcal: int | None = Field(default=None, strict=True, ge=0, le=20000)
 
     @field_validator("sets", "reps", "weight_kg", "distance_km")
@@ -412,9 +415,19 @@ def add_exercise(payload: ExerciseInput, account: CurrentAccount):
             exercise = session.get(Exercise, payload.exercise_id, options=[EXERCISE_DETAILS])
             if exercise is None:
                 raise HTTPException(422, "Exercise unavailable. Choose another or clear the selection.")
+        heart_rate = {}
+        if payload.heart_rate is not None:
+            profile = _require_profile(load_timeline(session, account.id, day)).on(day)
+            try:
+                heart_rate = payload.heart_rate.snapshot(profile)
+            except ProfileAgeChanged as exc:
+                raise HTTPException(409, "Profile age changed. Reload before estimating.") from exc
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+
         log = ExerciseLog(
             user_id=account.id, performed_at=f"{day}T18:00:00",
-            source="manual", **payload.model_dump(exclude={"on_date"}),
+            source="manual", **payload.model_dump(exclude={"on_date", "heart_rate"}), **heart_rate,
             volume_load=strength_volume(payload.sets, payload.reps, payload.weight_kg),
         )
         session.add(log)

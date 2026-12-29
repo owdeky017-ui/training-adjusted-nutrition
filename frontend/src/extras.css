@@ -65,3 +65,30 @@ button:disabled { opacity: .6; cursor: default }
 
 .training-form .library-link { display: inline-block; font-size: .85rem; margin-bottom: 6px; text-decoration: none; }
 .training-form:focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.heart-input {
+  width: 100%; min-width: 0; border: 1px solid var(--border);
+  border-radius: 9px; font-size: .83rem; padding: 10px 12px;
+}
+.heart-input summary { cursor: pointer; font-weight: 600; }
+.heart-input summary span { color: var(--muted); font-weight: 400; float: right; }
+.heart-input .meta { margin: 9px 0 2px; font-size: .79rem; line-height: 1.5; }
+.heart-pair {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 10px; align-items: end; margin-top: 10px;
+}
+.heart-pair label { font-weight: 500; min-width: 0; }
+.heart-pair input[type=number], .heart-pair select, .heart-estimate {
+  display: block; min-width: 0; width: 100%; min-height: 37px;
+  margin-top: 4px; padding: 7px; color: inherit; background: white;
+  font: inherit; border-radius: 8px; border: 1px solid var(--border);
+}
+.heart-pair input[hidden] { display: none; }
+.heart-estimate { background: var(--blue-bg); border-color: transparent; color: var(--blue); }
+.heart-log { padding: 8px 0 0; margin: 0; font-size: .82rem; }
+.heart-log div { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 2px 0; }
+.heart-log dt { color: var(--muted); flex: 0 0 70px; }
+.heart-log dd { margin: 0; flex: 1 1 146px; }
+@media (max-width: 440px) {
+  .heart-pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

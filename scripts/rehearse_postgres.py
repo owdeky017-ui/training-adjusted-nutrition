@@ -124,6 +124,8 @@ def exercise_backend(engine):
         assert detail["instructions"] is None and "image_urls" not in detail
         workout = client.post("/api/exercise", json={
             "on_date": "2026-11-28", "exercise_id": exercise["id"], "session_type": "strength",
+            "heart_rate": {"average": {"bpm": 145, "source": "device_reading"},
+                           "resting": {"bpm": 58}, "estimate_for_age": 22},
             "duration_min": 30, "rpe": 6, "sets": 4, "reps": 8, "weight_kg": 80, "workout_kcal": 225,
         })
         workout.raise_for_status()
@@ -132,6 +134,12 @@ def exercise_backend(engine):
         added = next(row for row in records if row["id"] == log_id)
         assert added["session_type"] == "strength" and added["source"] == "manual"
         assert added["exercise"] == exercise and added["session_rpe"] == 180
+        assert added["heart_rate"] == workout.json()["heart_rate"] == {
+            "average": {"bpm": 145, "source": "device_reading"},
+            "resting": {"bpm": 58, "source": "manual"},
+            "maximum": {"bpm": 192.6, "source": "tanaka_2001", "age": 22},
+            "profile_sex": "male",
+        }
         assert added["volume_load"] == 2560 and added["workout_kcal"] == 225
         client.delete(f"/api/exercise/{log_id}").raise_for_status()
         run = client.post("/api/exercise", json={
@@ -192,7 +200,7 @@ def rehearse(tmp, directory, off):
                     assert report[key]["lookups"][label]["candidates"] == item["candidates"]
                 for x, y in zip(reference["summary"], report[key]["summary"], strict=True):
                     assert x["response"] == y["response"], (key, x["days"])
-            report["checks"] = "Full summaries, histories, food and exercise lookups, strength volume, distance, workout energy, IDs, rollback, FK and write/delete passed."
+            report["checks"] = "Full summaries, histories, food and exercise lookups, strength volume, distance, workout energy, heart rate snapshots, IDs, rollback, FK and write/delete passed."
     finally:
         database.SessionLocal.configure(bind=source)
     return report

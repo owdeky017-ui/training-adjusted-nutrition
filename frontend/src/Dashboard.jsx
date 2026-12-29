@@ -5,6 +5,7 @@ import { FoodForm, TrainingForm, Transfers } from './Entries'
 import dashboardCss from '../../static/index.css?inline'
 import { ExerciseDetails } from './ExercisePicker'
 import ExerciseLibrary from './ExerciseLibrary'
+import { HeartRateLog } from './HeartRate'
 import { sessionSources, sessionTypes } from './sessionLabels'
 import './extras.css'
 
@@ -149,6 +150,7 @@ function Logs({ data, refresh }) {
               {sessionSources[row.source] ?? 'Source not recorded'}
             </p>
             <SessionDetails row={row}/>
+            <HeartRateLog rates={row.heart_rate}/>
             <div className="session-values">
               <span>{row.performed_at.slice(0,10)}</span>
               <span>{row.duration_min ?? '–'} min</span><span>RPE {row.rpe ?? '–'}</span>
@@ -246,7 +248,7 @@ export default function Dashboard({ context, libraryOpen }) {
         <Targets today={data.today}/>
         <div className="grid-2">
           <FoodForm day={day} refresh={refresh}/>
-          <TrainingForm day={day} refresh={refresh} incoming={libraryOpen ? null : incoming} setIncoming={setIncoming}/>
+          <TrainingForm day={day} age={data.profile.age} refresh={refresh} incoming={libraryOpen ? null : incoming} setIncoming={setIncoming}/>
         </div>
         <Trend series={data.series}/>
         <Logs data={data} refresh={refresh}/>
