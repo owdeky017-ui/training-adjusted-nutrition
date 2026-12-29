@@ -727,3 +727,56 @@ test('unavailable catalogue fields stay explicit and slow details cannot select 
   await expect(detail.locator('dl div').filter({hasText:'Difficulty'})).toContainText('Not recorded')
   await expect(detail).toContainText('No instructions recorded')
 })
+
+test('session-RPE keeps the weekly baseline when a session crosses the seven-day boundary', async ({page}) => {
+  // Keep the 28 days empty even when this test is repeated on the same disposable server.
+  const headers = {'X-Requested-With':'XMLHttpRequest'}
+  await page.request.post('/api/auth/register', {headers, failOnStatusCode:true,
+    data:{email:`load-${crypto.randomUUID()}@example.org`, password:'synthetic test account'}})
+  await page.request.post('/api/auth/setup', {headers, failOnStatusCode:true,
+    data:{weight_kg:75, height_cm:175, age:24, sex:'female', activity_factor:1.55}})
+  await page.goto('/ui/')
+  const date = page.getByLabel('Dashboard date')
+  const card = page.locator('section.card').filter({hasText:'Training Load (session-RPE)'})
+  async function check(day, acute, chronic, ratio, name) {
+    await date.fill(day)
+    await expect(page.locator('.status-bar')).toContainText(day)
+    await expect(card.locator('.meta')).toHaveText(`Acute ${acute} · Chronic ${chronic}`)
+    await expect(card.locator('.big')).toHaveText(ratio)
+    if (process.env.EVIDENCE_DIR) {
+      await card.screenshot({path:path.join(process.env.EVIDENCE_DIR, name + '.png')})
+    }
+  }
+
+  await check('2028-03-06', 0, 0, 'No baseline', 'no-baseline')
+  async function record(day, type, minutes, rpe) {
+    await date.fill(day)
+    await expect(page.locator('.status-bar')).toContainText(day)
+    await page.getByLabel('Session type').selectOption(type)
+    await page.getByLabel('Minutes').fill(String(minutes))
+    await page.getByLabel('RPE',{exact:true}).fill(String(rpe))
+    await page.getByRole('button',{name:'Add Session'}).click()
+    await expect(page.locator('.training-record').filter({hasText:`Load ${minutes * rpe} (session-RPE)`})).toContainText(day)
+  }
+  await record('2028-02-08', 'cycling', 100, 8)
+  await record('2028-02-20', 'running', 75, 8)
+  await check('2028-03-06', 0, 350, '0×', 'quiet-week')
+  await record('2028-02-29', 'strength', 30, 6)
+  await record('2028-03-06', 'basketball', 45, 8)
+  await record('2028-03-06', 'running', 15, 4)
+  await expect(page.locator('.training-record')).toHaveCount(2)
+  await page.reload()
+  await expect(date).toHaveValue('2028-03-06')
+  await check('2028-03-06', 600, 500, '1.2×', 'leap-day')
+
+  if (process.env.EVIDENCE_DIR) {
+    await page.locator('section.card').filter({hasText:'Training Log (Selected Day)'})
+      .screenshot({path:path.join(process.env.EVIDENCE_DIR, 'same-day.png')})
+  }
+  await date.fill('2028-02-29')
+  const strength = page.locator('.training-record').filter({hasText:'Strength'})
+  await strength.getByRole('button',{name:/Delete exercise/}).click()
+  await expect(strength).toHaveCount(0)
+  await record('2028-02-28', 'strength', 30, 6)
+  await check('2028-03-06', 420, 500, '0.84×', 'outside-seven')
+})

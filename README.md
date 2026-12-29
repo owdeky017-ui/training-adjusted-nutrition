@@ -209,6 +209,14 @@ Missing metadata and instructions are labelled. The page shows a static
 placeholder for demonstrations. See the [media rights review](docs/exercise-media.md)
 for candidate sources and the proposed review process.
 
+### Stage 3.1 · Verify session-RPE and ACWR
+
+The [worked examples and replay steps](docs/session-rpe-baseline.md) cover
+the 7- and 28-day calendar windows, the difference between zero and missing
+ACWR, and rounding. Run `python -m pytest -q -rP tests/api/test_session_rpe_baseline.py`
+to compare the per-date queries and dashboard against fixed answers.
+The browser suite also moves a session across the leap-day boundary.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.
