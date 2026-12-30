@@ -1,8 +1,11 @@
 """Stage 3.2 stores the inputs as recorded. Training load is still session-RPE."""
+from unittest.mock import Mock
+
 import pytest
+from sqlalchemy import select
 
 import main
-from models import ExerciseLog, Profile, User
+from models import ExerciseLog, Profile, ProfileHistory, User
 
 DAY = "2026-12-20"
 SESSION = {"on_date": DAY, "session_type": "running", "duration_min": 30, "rpe": 6}
@@ -21,6 +24,41 @@ def change_profile(client, **changes):
     client.put("/api/profile", json={
         **profile["current"], **changes, "version": profile["version"],
     }).raise_for_status()
+
+
+@pytest.mark.parametrize("rates", [{}, {"average": None, "estimate_for_age": None}])
+def test_empty_heart_rate_skips_timeline(client, session, monkeypatch, rates):
+    session.delete(session.get(Profile, 1))
+    session.commit()
+    timeline = Mock(wraps=main.load_timeline)
+    monkeypatch.setattr(main, "load_timeline", timeline)
+    response = record(client, rates)
+    timeline.assert_not_called()
+    response.raise_for_status()
+    assert "heart_rate" not in response.json()
+    assert response.json()["session_rpe"] == 180
+
+
+@pytest.mark.parametrize("problem", ["missing", "incomplete", "invalid_history"])
+def test_heart_rate_requires_valid_profile_before_writing(client, session, problem):
+    profile = session.get(Profile, 1)
+    if problem == "missing":
+        session.delete(profile)
+    elif problem == "incomplete":
+        profile.sex = None
+    else:
+        session.add(ProfileHistory(user_id=1, valid_until="2026-12-21", age=22, sex="unknown",
+                                   weight_kg=72, height_cm=175, activity_factor=1.5))
+    session.commit()
+    ids = select(ExerciseLog.id).order_by(ExerciseLog.id)
+    before = session.scalars(ids).all()
+    for rates in ({"average": {"bpm": 145}}, {"estimate_for_age": 22}):
+        response = record(client, rates)
+        assert response.status_code == 409
+        expected = ("The profile for this training date is incomplete." if problem == "invalid_history"
+                    else "Complete your profile before recording heart rate.")
+        assert response.json()["detail"] == expected
+        assert session.scalars(ids).all() == before
 
 
 def test_session_snapshot_survives_same_day_edits_and_backdating(client, session, summary, monkeypatch):

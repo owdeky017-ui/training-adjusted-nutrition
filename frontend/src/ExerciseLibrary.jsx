@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { request } from './api'
+import { exerciseSearch } from './exerciseSearch'
 import './library.css'
 
 const initialFilters = { q:'', muscle:'', equipment:'', level:'', page:1 }
@@ -98,7 +99,9 @@ export default function ExerciseLibrary({ day, onChoose }) {
   const panel = useRef(null)
   const list = useRef(null)
   const options = useLibraryRequest('/exercises/filters')
-  const results = useLibraryRequest('/exercises/library?' + new URLSearchParams(filters), filters.q ? 180 : 0)
+  const { term, truncated } = exerciseSearch(filters.q)
+  const query = new URLSearchParams({ ...filters, q:term })
+  const results = useLibraryRequest('/exercises/library?' + query, term ? 180 : 0)
   const { items = [], page, page_size:size, total } = results.data || {}
   const active = items.find(item => item.id === selected) || (compact ? null : items[0])
   const detail = useLibraryRequest(active && '/exercises/' + active.id)
@@ -120,6 +123,11 @@ export default function ExerciseLibrary({ day, onChoose }) {
     setShowDetail(false)
   }
   function change(key, value) {
+    // Preserve the typed text, current page and selection when the server query is unchanged.
+    if (key === 'q' && exerciseSearch(value).term === term) {
+      setFilters({ ...filters, q:value })
+      return
+    }
     update({ ...filters, [key]:value, page:1 })
   }
   function move(delta) {
@@ -159,7 +167,7 @@ export default function ExerciseLibrary({ day, onChoose }) {
       <Filter title="Equipment" name="equipment" values={options.data?.equipment || []} {...{filters,change}}/>
       <Filter title="Difficulty" name="level" values={options.data?.levels || []} {...{filters,change}}/>
     </div>
-    {filters.q.trim().split(/\s+/).length > 5 && <p className="lib-help">Only the first five words are used.</p>}
+    {truncated && <p className="lib-help">Only the first five words are used.</p>}
     {options.error && <Failure result={options}/>}
     <div className="lib-grid">
       <section ref={list} className="lib-list" aria-label="Library results">

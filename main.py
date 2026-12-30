@@ -416,8 +416,13 @@ def add_exercise(payload: ExerciseInput, account: CurrentAccount):
             if exercise is None:
                 raise HTTPException(422, "Exercise unavailable. Choose another or clear the selection.")
         heart_rate = {}
-        if payload.heart_rate is not None:
-            profile = _require_profile(load_timeline(session, account.id, day)).on(day)
+        if payload.heart_rate is not None and payload.heart_rate.has_input:
+            timeline = load_timeline(session, account.id, day)
+            if timeline is None or not is_valid_profile(timeline.current):
+                raise HTTPException(409, "Complete your profile before recording heart rate.")
+            profile = timeline.on(day)
+            if profile is not timeline.current and not is_valid_profile(profile):
+                raise HTTPException(409, "The profile for this training date is incomplete.")
             try:
                 heart_rate = payload.heart_rate.snapshot(profile)
             except ProfileAgeChanged as exc:

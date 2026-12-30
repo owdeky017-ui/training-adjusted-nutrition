@@ -12,10 +12,14 @@ export function HeartRateFields({ age, busy }) {
     const form = event.target.form
     const estimating = form.elements.maximumSource.value === 'estimate'
     if (event.target.name === 'maximumSource') setEstimateAge(estimating ? age : null)
-    setHasReadings(estimating || Object.keys(labels).some(key => form.elements[key].value !== ''))
+    setHasReadings(Object.keys(labels).some(key => {
+      const input = form.elements[key]
+      return input.value !== '' || !input.validity.valid || form.elements[key+'Source'].value !== 'manual'
+    }))
   }
 
-  return <details className="heart-input" onChange={update}>
+  // A partial number such as "-" can change validity while the exposed value stays empty.
+  return <details className="heart-input" onInput={update}>
     <summary>Heart rate <span>{hasReadings ? 'Included' : 'Optional'}</span></summary>
     <p className="meta">Enter any available values in bpm. Load still uses minutes × RPE.</p>
     {Object.entries(labels).map(([key,label]) => {
