@@ -868,3 +868,107 @@ test('phone heart-rate validation retains the draft and allows missing readings'
   await heartShot(rows,'05-partial')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
 })
+
+for (const kind of ['device source', 'bad input']) {
+  test('review 3.2: a collapsed heart-rate draft flags ' + kind + ' before submission', async ({page}) => {
+    const form = await startHeartSession(page)
+    const summary = form.locator('.heart-input summary')
+    const average = form.getByLabel('Average (bpm)')
+    const source = form.getByLabel('Average source')
+    const writes = []
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().endsWith('/api/exercise')) writes.push(request.postDataJSON())
+    })
+    await expect(summary).toContainText('Optional')
+    if (kind === 'device source') {
+      await source.selectOption('device_reading')
+    } else {
+      await average.press('-')
+      expect(await average.evaluate(input => input.validity.badInput)).toBe(true)
+    }
+    await expect(average).toHaveValue('')
+    await summary.click()
+    await expect(summary).toContainText('Included')
+    if (kind === 'device source') await reviewShot(form, '00-device-collapsed')
+    const submit = form.getByRole('button',{name:'Add Session'})
+    await submit.click()
+    await expect(average).toBeFocused()
+    await expect(form.getByText(/Average heart rate needs a value/)).toBeVisible()
+    await expect(submit).toBeEnabled()
+    expect(writes).toHaveLength(0)
+    if (kind === 'device source') {
+      await reviewShot(form, '01-device-missing')
+      await source.selectOption('manual')
+    } else {
+      await average.press('Backspace')
+    }
+    await expect(summary).toContainText('Optional')
+    await submit.click()
+    await expect(form.getByText(/Session saved/)).toBeVisible()
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).not.toHaveProperty('heart_rate')
+  })
+}
+
+test('review 3.2: equivalent library searches keep the selected detail without new requests', async ({page}) => {
+  await signIn(page)
+  await page.clock.install()
+  const calls = []
+  page.on('request', req => {
+    const url = new URL(req.url())
+    if (/\/api\/exercises\/(library|\d+)$/.test(url.pathname)) calls.push(url.pathname + url.search)
+  })
+  await page.getByRole('link',{name:'Exercise library'}).click()
+  const lib = page.locator('.library')
+  const search = lib.getByLabel('Search exercises')
+  const heading = lib.locator('.lib-detail h2')
+  await expect(heading).toBeVisible()
+  await search.fill('barbell')
+  await expect(lib.locator('.lib-row')).toHaveCount(4)
+  await lib.getByRole('button',{name:/Barbell Squat/}).click()
+  await expect(heading).toHaveText('Barbell Squat')
+  async function unchanged(text) {
+    const snapshot = [...calls]
+    const original = await heading.elementHandle()
+    await search.fill(text)
+    await page.clock.fastForward(500)
+    await expect(search).toHaveValue(text)
+    expect(await original.evaluate(node => node.isConnected)).toBe(true)
+    expect(calls).toEqual(snapshot)
+  }
+  await unchanged('  barbell ')
+  await expect(heading).toHaveText('Barbell Squat')
+  await reviewShot(lib, '02-library-selection')
+  await search.fill('bench   press chest barbell triceps')
+  await expect(heading).toHaveText('Barbell Bench Press')
+  expect(new URLSearchParams(calls.filter(s => s.includes('library?')).at(-1).split('?')[1]).get('q'))
+    .toBe('bench press chest barbell triceps')
+  await unchanged(' bench press chest barbell triceps ignored ')
+  await expect(lib.getByText('Only the first five words are used.', {exact:true})).toBeVisible()
+  await reviewShot(lib, '03-library-five')
+})
+
+test('review 3.2: whitespace keeps the library page while a real search resets it', async ({page}) => {
+  await signIn(page)
+  await page.clock.install()
+  const pages = []
+  // Simulate two short pages with real fixture IDs. Details still come from the API.
+  await page.route('**/api/exercises/library?*', route => {
+    const params = new URL(route.request().url()).searchParams
+    const id = Number(params.get('page'))
+    pages.push([params.get('q'),id])
+    const item = {id, name:id === 1 ? 'Barbell Squat' : 'Barbell Bench Press'}
+    return route.fulfill({json:{items:[item],total:2,page:id,page_size:1}})
+  })
+  await page.getByRole('link',{name:'Exercise library'}).click()
+  const lib = page.locator('.library')
+  const search = lib.getByLabel('Search exercises')
+  await lib.getByRole('button',{name:/Next/}).click()
+  await expect(lib.locator('.lib-detail h2')).toHaveText('Barbell Bench Press')
+  await search.fill('  ')
+  await page.clock.fastForward(500)
+  await expect(lib.getByText('Page 2 / 2')).toBeVisible({timeout:1500})
+  await search.fill('squat')
+  await expect(lib.locator('.lib-detail h2')).toHaveText('Barbell Squat')
+  expect(pages).toEqual([['',1],['',2],['squat',1]])
+})

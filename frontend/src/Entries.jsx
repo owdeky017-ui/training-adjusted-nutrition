@@ -127,11 +127,12 @@ export function TrainingForm({ day, age, refresh, incoming, setIncoming }) {
       }
       if (input.value !== '') values[key] = input.valueAsNumber
     }
+    try { values.heart_rate = readHeartRate(form) }
+    catch (error) { return setMessage(error.message) }
     setBusy(true)
     try {
       const result = await post('/exercise', {
         on_date: day, session_type: sessionType, exercise_id: exercise?.id, ...values,
-        heart_rate: readHeartRate(form),
       })
       form.reset()
       setHeartRevision(n => n + 1)

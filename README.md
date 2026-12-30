@@ -201,6 +201,10 @@ quick picker remains available. The library uses three authenticated reads.
 - `GET /api/exercises/{exercise_id}` returns one exercise and its ordered steps.
   Desktop previews the first result. On a phone, tap a row to open the details.
 
+The library and quick picker use the first five whitespace-separated words.
+The search box retains the text as typed. Changes to spacing or words after
+the fifth keep the current page and selection without repeating a request.
+
 With the optional catalogue, try **Dumbbell Bench Press**. **Add to training**
 returns one exercise to the current session draft. Only **Add Session** saves
 the log and contributes load. Switching between the dashboard and the library

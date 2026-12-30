@@ -43,6 +43,10 @@ object for the example profile. The outer session source remains `manual`.
 - Omit `heart_rate` or any unavailable reading. Empty readings stay absent.
   The API omits the entire object when no information was recorded. An old
   average with no known origin has `source: null`.
+- An empty `heart_rate` object or one with only null fields skips the profile
+  history lookup. A reading or estimate requires a complete current profile
+  and a valid profile for the training date. A missing or invalid profile
+  returns 409 and no training row is added.
 - Each entered value takes a numeric `bpm` from 1 to 300 in steps of 0.1.
   These are prototype input limits. The default source is `manual`.
   `device_reading` means the user copied a value from a device by hand.
@@ -53,6 +57,12 @@ object for the example profile. The outer session source remains `manual`.
   resting ≤ average and average ≤ maximum. An invalid pair, a forged origin
   or two competing maxima returns 422 before any session is written.
   Check the inputs or omit an uncertain maximum.
+
+The collapsed panel shows **Included** when a number has been entered,
+the browser reports invalid input or a source other than manual is selected.
+Choosing **Copied from device** requires a value. An incomplete number or
+missing device value opens the panel and focuses the field before any request.
+Clear the inputs and select **Manual entry** to omit all readings.
 
 ## Opting into an estimate
 

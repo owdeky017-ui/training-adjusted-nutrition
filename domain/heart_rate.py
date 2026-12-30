@@ -25,6 +25,12 @@ class HeartRateInput(BaseModel):
     maximum: Reading | None = None
     estimate_for_age: int | None = Field(default=None, strict=True, ge=18, le=81)
 
+    @property
+    def has_input(self):
+        return self.estimate_for_age is not None or any(
+            getattr(self, name) is not None for name in READINGS
+        )
+
     def snapshot(self, profile):
         values = {}
         for name, column in READINGS.items():

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { request } from './api'
+import { exerciseSearch } from './exerciseSearch'
 
 function title(text) {
   return text.charAt(0).toUpperCase() + text.slice(1)
@@ -20,8 +21,7 @@ export default function ExercisePicker({ exercise, onChoose, open, onOpen, disab
   const [query, setQuery] = useState('')
   const [results, setResults] = useState(null)
   const [retry, setRetry] = useState(0)
-  const words = query.trim().split(/\s+/)
-  const term = words.slice(0, 5).join(' ')
+  const { term, truncated } = exerciseSearch(query)
   const pending = results?.term !== term
   const items = results?.items
 
@@ -58,7 +58,7 @@ export default function ExercisePicker({ exercise, onChoose, open, onOpen, disab
         placeholder="Search by name, equipment or muscle" value={query}
         onKeyDown={e => { if (e.key === 'Escape') onOpen(false) }}
         onChange={e => setQuery(e.target.value)}/>
-      {words.length > 5 && <div className="meta">Only the first five words are used.</div>}
+      {truncated && <div className="meta">Only the first five words are used.</div>}
       {items?.length === 20 && !pending &&
         <p className="meta" role="status">Showing up to 20 results. Refine your search to narrow the list.</p>}
       {items?.length ? (
