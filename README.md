@@ -273,6 +273,19 @@ repository root to compare both outputs against the
 [four hand calculations](docs/nutrition-hand-checks.csv). These examples
 start with the reported load ratio and require no user data.
 
+### Stage 4.2 · Verify boundaries and effective dates
+
+The [worked protocol](docs/nutrition-boundaries.md) and
+[13 expected rows](docs/nutrition-boundaries.csv) check the order of
+window rounding, ratio rounding and band selection. A separate history
+test covers a same-day correction followed by a next-day edit.
+Run `python -m pytest -q tests/api/test_nutrition_boundaries.py` from the
+repository root. With the frontend built, run
+`npm test -- nutrition-dates.spec.js` in `frontend` to check the actual
+Chart.js tooltip dates and both target lines for all three nutrients.
+The browser fixture stays on its demo day. The API test advances the
+server date in isolation.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.
