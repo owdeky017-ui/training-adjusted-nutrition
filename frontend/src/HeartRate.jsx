@@ -21,7 +21,7 @@ export function HeartRateFields({ age, busy }) {
   // A partial number such as "-" can change validity while the exposed value stays empty.
   return <details className="heart-input" onInput={update}>
     <summary>Heart rate <span>{hasReadings ? 'Included' : 'Optional'}</span></summary>
-    <p className="meta">Enter any available values in bpm. Load still uses minutes × RPE.</p>
+    <p className="meta">Enter any available values in bpm. TRIMP needs all three heart rates. Nutrition targets still use minutes × RPE.</p>
     {Object.entries(labels).map(([key,label]) => {
       const estimated = key === 'maximum' && estimateAge !== null
       return <div key={key} className="heart-pair">

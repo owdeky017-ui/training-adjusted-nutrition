@@ -13,9 +13,16 @@ def empty_log(session):
     return session
 
 
+def scored_session(timestamp, value):
+    # At half reserve the male formula gives 1 AU per 1.19654 minutes.
+    # Preserve the original calendar weights with reproducible inputs.
+    return ExerciseLog(user_id=1, performed_at=timestamp, trimp=value, duration_min=value * 1.19654,
+                       hr_avg=120, hr_rest=60, hr_max=180, hr_sex="male")
+
+
 def test_original_trimp_example(empty_log):
     for day, load in [(25, 100), (24, 80), (23, 60), (22, 40), (21, 30), (20, 20), (19, 10), (18, 500)]:
-        empty_log.add(ExerciseLog(user_id=1, performed_at=f"2026-11-{day}T18:00:00", trimp=load))
+        empty_log.add(scored_session(f"2026-11-{day}T18:00:00", load))
     acute = acute_load(empty_log, 1, "2026-11-25", metric="trimp")
     chronic = chronic_load(empty_log, 1, "2026-11-25", metric="trimp")
     assert acute == 340
@@ -42,8 +49,9 @@ def test_default_load_uses_recorded_rpe_even_when_trimp_differs(empty_log):
     ])
     assert acute_load(empty_log, 1, day) == 480
     assert chronic_load(empty_log, 1, day) == 120
-    assert acute_load(empty_log, 1, day, metric="trimp") == 12
-    assert chronic_load(empty_log, 1, day, metric="trimp") == 3
+    # Neither a missing score nor an old number without a snapshot proves coverage.
+    assert acute_load(empty_log, 1, day, metric="trimp") is None
+    assert chronic_load(empty_log, 1, day, metric="trimp") is None
 
 
 def test_calendar_boundaries_and_multiple_sessions(empty_log):
@@ -58,7 +66,7 @@ def test_calendar_boundaries_and_multiple_sessions(empty_log):
         ("2026-11-26T00:00:00", 64),
     ]
     for timestamp, value in events:
-        empty_log.add(ExerciseLog(user_id=1, performed_at=timestamp, trimp=value))
+        empty_log.add(scored_session(timestamp, value))
     assert acute_load(empty_log, 1, "2026-11-25", metric="trimp") == 56
     assert chronic_load(empty_log, 1, "2026-11-25", metric="trimp") == 15.5
 

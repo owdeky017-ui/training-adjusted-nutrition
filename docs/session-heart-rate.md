@@ -108,6 +108,6 @@ It keeps the existing average. Rehearse downgrades on disposable copies only.
 4. Run `python -m pytest -q tests/api/test_heart_rate.py tests/integration/test_migrations.py`.
    After a frontend build, run `npx playwright test -g heart-rate` in `frontend/`.
 
-The dashboard still uses session-RPE for load and nutrition targets. This
-change does not compute TRIMP, infer missing readings, add CSV columns or
-change the legacy Jinja form. The CSV is insufficient to restore these inputs.
+Stage 3.2 saved inputs only. [Stage 3.3](trimp.md) adds TRIMP as a parallel
+load view and keeps session-RPE for nutrition targets. The legacy Jinja form
+and CSV columns are unchanged. The CSV cannot restore these inputs.

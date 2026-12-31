@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import load_only
 
 from domain.heart_rate import saved_heart_rate
-from domain.load import session_rpe
+from domain.load import session_rpe, session_trimp
 from models import Exercise
 
 FREE_EXERCISE_PREFIX = "free-exercise-db:"
@@ -114,6 +114,7 @@ def logged_session(log, exercise):
         "duration_min": log.duration_min, "rpe": log.rpe,
         "session_rpe": session_rpe(log.rpe, log.duration_min),
     }
+    result["trimp"], result["trimp_reason"] = session_trimp(log)
     # Historical rows may have recorded strength values before session types existed.
     for field in SESSION_DETAILS:
         value = getattr(log, field)

@@ -24,6 +24,7 @@ def test_compact_iso_date_round_trips_through_both_logs(client, summary):
     assert workout == {
         "performed_at": f"{day}T18:00:00", "session_type": "general", "source": "manual",
         "duration_min": 60, "rpe": 7, "session_rpe": 420,
+        "trimp": None, "trimp_reason": "Missing average HR, resting HR, maximum HR, profile sex.",
     }
     assert data["today"]["load"]["acute"] == 420
     assert result.json()["on_date"] == day

@@ -73,10 +73,10 @@ web form captures. A 60-minute session at RPE 7 contributes 420 units. The
 seven-day sum is the acute load. The 28-day sum divided by four gives the
 weekly chronic load.
 
-The TRIMP calculator and its tests are available in the domain layer. Use
-`metric="trimp"` to sum stored TRIMP values explicitly. The React form can save
-heart-rate inputs. It leaves the TRIMP column empty. A zero TRIMP sum alone cannot
-distinguish missing heart-rate data from a rest day.
+Select TRIMP on the React dashboard to compare a second load measure from
+session heart rates. A window with any unscored training returns no TRIMP
+total. The coverage counts distinguish missing readings from an empty day
+and a measured zero. Nutrition calculations continue to use session-RPE.
 
 ### Stage 2.1 · Link one exercise to a session
 
@@ -233,6 +233,18 @@ minutes × RPE. The CSV format is unchanged.
 See [the request, storage decisions and replay steps](docs/session-heart-rate.md).
 [Back up and upgrade each existing SQLite file](#existing-files-and-first-setup)
 before starting this version.
+
+### Stage 3.3 · Compare TRIMP and session-RPE
+
+Log minutes and RPE and, when available, average, resting and maximum heart
+rate. The server stores the score with the training session. The metric
+switch changes the load card and ratio trend together. The coverage panel
+shows how many sessions can be scored on the selected day and in the two
+windows. A missing reading never becomes a zero contribution.
+
+See the [independent calculations](docs/trimp-reference.md) and
+[API, historical data policy and verification steps](docs/trimp.md).
+This stage reuses schema 0008. No backfill or new migration is needed.
 
 ## Remaining nutrients
 
