@@ -13,12 +13,12 @@ def classify(food, measure_id, measure, description, modifier):
     if not measure or not measure.strip():
         return None, "missing_measure"
     if measure_id == "9999":
-        units = {m[1].rstrip("s") for text in texts if (m := _MEASURE.match(text))}
+        units = {m[1].removesuffix("s") for text in texts if (m := _MEASURE.match(text))}
         if len(units) != 1:
             return None, "ambiguous_measure" if units else "undetermined_measure"
         unit, = units
     else:
-        unit = measure.strip().lower().rstrip("s")
+        unit = measure.strip().lower().removesuffix("s")
         if unit not in UNITS:
             return None, "unsupported_measure"
     if unit == "can":
