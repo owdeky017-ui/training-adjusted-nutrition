@@ -286,6 +286,16 @@ Chart.js tooltip dates and both target lines for all three nutrients.
 The browser fixture stays on its demo day. The API test advances the
 server date in isolation.
 
+### Stage 4.4a · Check sport, goal and protein inputs
+
+The [E3 protocol](docs/nutrition-parameters.md) traces the fields, their
+evidence and the limits of goal-specific adjustments. Cross the
+[14 training scenarios](docs/nutrition-parameters.csv) with four stored
+goal strings and two stored protein values in temporary databases.
+Run `python -m pytest -q tests/api/test_nutrition_parameters.py` from the
+repository root. Each comparison checks the daily targets and the same
+date inside a later trend. The profile forms accept the five dated inputs.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.

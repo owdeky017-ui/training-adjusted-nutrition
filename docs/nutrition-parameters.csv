@@ -1,0 +1,15 @@
+case,older_min,yesterday_min,type_1,min_1,rpe_1,type_2,min_2,rpe_2,acute,chronic,ratio,phase,energy_kcal,protein_g,carb_g
+default,60,0,general,60,6,,,,360,180,2.00,high,3048,156,468
+strength,60,0,strength,60,6,,,,360,180,2.00,high,3048,156,468
+running,60,0,running,60,6,,,,360,180,2.00,high,3048,156,468
+cycling,60,0,cycling,60,6,,,,360,180,2.00,high,3048,156,468
+basketball,60,0,basketball,60,6,,,,360,180,2.00,high,3048,156,468
+other,60,0,other,60,6,,,,360,180,2.00,high,3048,156,468
+legacy,60,0,NULL,60,6,,,,360,180,2.00,high,3048,156,468
+mixed,60,0,strength,30,8,running,30,4,360,180,2.00,high,3048,156,468
+reversed,60,0,running,30,4,strength,30,8,360,180,2.00,high,3048,156,468
+normal,180,0,running,60,6,,,,360,360,1.00,normal,2771,125,390
+deload,260,0,running,60,6,,,,360,480,0.75,deload,2494,125,234
+rest-recent,60,60,,,,,,,360,180,2.00,high,3048,156,468
+rest-quiet,60,0,,,,,,,0,90,0.00,deload,2494,125,234
+rest-empty,0,0,,,,,,,0,0,,baseline,2771,125,390
