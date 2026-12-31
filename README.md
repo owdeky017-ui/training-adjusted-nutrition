@@ -254,6 +254,15 @@ schedule](docs/e6-protocol.md) and [results and checks](docs/rolling-ewma.md)
 cover warm-up, missing days, response delays, misses and false alerts.
 The dashboard and nutrition targets retain their existing calculations.
 
+### Stage 3.5 · Reproduce the nutrition baseline
+
+The [frozen target table](docs/nutrition-baseline.md) and API checks
+preserve the existing rolling session-RPE calculation. Run
+`python -S -m scripts.compare_nutrition` to compare both training metrics
+and smoothing methods offline. Add `--daily` for individual results or
+`--gap` to omit the D11 reading. See the [paired differences and checks](docs/nutrition-comparison.md).
+This experiment leaves application targets unchanged.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.
