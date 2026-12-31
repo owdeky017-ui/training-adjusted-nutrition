@@ -58,8 +58,8 @@ function Targets({ today, metric, select }) {
       {' '}but {today.deviation.protein_g.remaining} g below the dynamic target.</p>}
     <div className="grid-4">
       <LoadCard today={today} metric={metric} select={select}/>
-      {nutrients.map(([metric,label,unit]) => {
-        const key = metric + '_' + unit
+      {nutrients.map(([name,label,unit]) => {
+        const key = name + '_' + unit
         const d = today.deviation[key]
         return <section className="card" key={key}>
           <h2>{label} ({unit})</h2><div className="big">{d.intake} / {d.target} {unit}</div>

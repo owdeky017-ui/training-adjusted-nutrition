@@ -50,7 +50,7 @@ function LoadChart({ series, metric }) {
     })
     return () => chart.destroy()
   }, [series, available, label, heart, color])
-  return <div className="load-plot">
+  return <div>
     <div className="load-key">
       <h2>{series.length}-day load ratio</h2>
       <span style={{color}}>{label}</span>

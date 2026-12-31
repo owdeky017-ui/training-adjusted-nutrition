@@ -134,7 +134,7 @@ def _portion_weight(row, portion):
 
 def _has_serving(row):
     # Older USDA API imports copied the per-100 g basis into the serving fields.
-    placeholder = (row.source in {"usda_sr", "usda_foundation"}
+    placeholder = (row.source in portions.SOURCES
                    and row.serving_g == 100 and row.serving_label == "100 g")
     return row.serving_g is not None and row.serving_g > 0 and not placeholder
 
@@ -230,12 +230,12 @@ def _choices(session, key, fuzzy, portion, selected_id=None):
     return [(row, ref) for row in rows for ref in refs.get(row.id, [None])], method
 
 
-def _entry(raw_text, key, row, method, quantity, portion, *, ref=None, reviewed_grams=None):
+def _entry(raw_text, key, row, method, quantity, portion, *, ref=None, reviewed_grams=None, confirmed=False):
     if row is None:
         return food_result(dict(
             raw_text=raw_text, matched_key=key, food_id=None, name=None, brand=None,
             quantity_g=None, kcal=None, protein_g=None, carb_g=None, fat_g=None,
-            method="unresolved", portion_source=None,
+            method="unresolved", portion_source=None, portion_reference=None,
         ))
     if quantity is not None:
         grams, source = quantity, "explicit"
@@ -254,7 +254,7 @@ def _entry(raw_text, key, row, method, quantity, portion, *, ref=None, reviewed_
                 return food_result(dict(
                     raw_text=raw_text, matched_key=key, food_id=row.id, name=row.name, brand=row.brand,
                     quantity_g=None, kcal=None, protein_g=None, carb_g=None, fat_g=None,
-                    method=method, portion_source=None,
+                    method=method, portion_source=None, portion_reference=None,
                 ))
             grams, source = reviewed_grams, "manual"
         else:
@@ -281,7 +281,7 @@ def _entry(raw_text, key, row, method, quantity, portion, *, ref=None, reviewed_
         brand=row.brand, quantity_g=round(grams, 1),
         kcal=scaled(row.kcal_100g), protein_g=scaled(row.protein_100g),
         carb_g=scaled(row.carb_100g), fat_g=scaled(row.fat_100g),
-        method=method, portion_source=source,
+        method="confirmed" if confirmed else method, portion_source=source,
         portion_reference=portions.citation(ref, portion[0]) if source == "usda_portion" else None,
     ))
 
@@ -375,14 +375,14 @@ def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=Fa
     choices, method = _choices(session, key, fuzzy, portion, selected_id=food_id)
     for row, ref in choices:
         if row.id == food_id and (ref.id if ref else None) == portion_id:
-            entry = _entry(raw_text, key, row, method, qty, portion, ref=ref, reviewed_grams=quantity_g)
+            entry = _entry(raw_text, key, row, method, qty, portion, ref=ref,
+                           reviewed_grams=quantity_g, confirmed=True)
             break
     else:
         raise ConfirmFood("Food choices changed. Review the entry again.")
     if entry is None or entry["quantity_g"] is None:
         raise ConfirmFood("No weight for this portion. Enter the weight in grams.")
-    entry["method"] = "confirmed"
-    return food_result(entry)
+    return entry
 
 
 def log_food(session, user_id, raw_text, logged_at, **selection):

@@ -734,6 +734,30 @@ test('library mobile navigation retains filters, handles empty results and retri
   await expect(page.locator('.exercise-choice')).toContainText('Barbell Squat')
 })
 
+test('only equipment uses the No equipment label', async ({page}) => {
+  await signIn(page)
+  const item = {id:702, name:'Fixture movement', equipment:'none', level:'none',
+    category:'none', mechanic:'none', force:'none', primary_muscles:[]}
+  await page.route('**/api/exercises/filters', route => route.fulfill({json:{
+    equipment:['none'], levels:['none'], muscles:[]
+  }}))
+  await page.route('**/api/exercises/library?*', route => route.fulfill({json:{
+    items:[item], total:1, page:1, page_size:12
+  }}))
+  await page.route('**/api/exercises/702', route => route.fulfill({json:item}))
+  await page.getByRole('link',{name:'Exercise library'}).click()
+  const lib = page.locator('.library')
+  await expect(lib.getByLabel('Equipment').locator('option[value="none"]')).toHaveText('No equipment')
+  await expect(lib.getByLabel('Difficulty').locator('option[value="none"]')).toHaveText('None')
+  await expect(lib.locator('.lib-caption')).toContainText('No equipment')
+  await expect(lib.locator('.lib-level')).toHaveText('None')
+  const facts = lib.locator('.lib-detail dl div')
+  await expect(facts.filter({hasText:'Equipment'}).locator('dd')).toHaveText('No equipment')
+  for (const field of ['Difficulty', 'Category', 'Mechanics', 'Force']) {
+    await expect(facts.filter({hasText:field}).locator('dd')).toHaveText('None')
+  }
+})
+
 test('unavailable catalogue fields stay explicit and slow details cannot select another row', async ({page}) => {
   await signIn(page)
   let release

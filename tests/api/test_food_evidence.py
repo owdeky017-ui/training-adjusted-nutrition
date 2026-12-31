@@ -108,6 +108,7 @@ def test_invalid_weight_stays_unresolved_in_direct_and_csv_writes(client, summar
     assert {row["raw_text"] for row in data["food_logs"]} == {payload["raw_text"], "101 kg oats"}
     for row in data["food_logs"]:
         assert row["method"] == "unresolved" and row["quantity_g"] is None and row["kcal"] is None
+        assert row["portion_reference"] is None
 
 
 @pytest.mark.parametrize("grams,source,saved_grams", [
