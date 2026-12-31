@@ -23,7 +23,7 @@ from domain.exercises import (
 from domain.dates import within_days
 from domain.deviation import deviation, empty_intake, intake_by_date
 from domain.heart_rate import HeartRateInput, ProfileAgeChanged
-from domain.load import load_ratio, session_windows, strength_volume
+from domain.load import load_ratio, session_trimp, session_windows, strength_volume
 from domain.nutrition import HIGH_RATIO, LOW_RATIO, bmr, targets
 from domain.profiles import ProfileConflict, ProfileEdit, is_valid_profile, load_timeline, update_profile
 from domain.resolver import MAX_GRAMS, MIN_GRAMS, ConfirmFood, food_result, log_food, preview
@@ -182,7 +182,8 @@ def _require_profile(timeline):
 def _day_snapshot(profile, day_str, loads, meals):
     """Use the measurement values in effect for this specific day."""
     resting = bmr(profile["weight_kg"], profile["height_cm"], profile["age"], profile["sex"])
-    acute, chronic = loads[day_str]
+    (acute, chronic), heart = loads[day_str]
+    heart_phase = "incomplete" if heart["chronic"] is None else _load_phase(heart["ratio"])
     ratio = load_ratio(acute, chronic)
 
     fixed_t = targets(profile["weight_kg"], resting, profile["activity_factor"], None)
@@ -206,6 +207,7 @@ def _day_snapshot(profile, day_str, loads, meals):
             "ratio": ratio,
             "phase": _load_phase(ratio),
         },
+        "trimp": {**heart, "phase": heart_phase},
         "fixed_targets": fixed_t,
         "dynamic_targets": dyn_t,
         "intake": intake,
@@ -328,6 +330,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
                 {
                     "date": d_str,
                     "ratio": snap["load"]["ratio"],
+                    "trimp": snap["trimp"],
                     "phase": snap["load"]["phase"],
                     "protein_intake": snap["intake"]["protein_g"],
                     "protein_dynamic": snap["dynamic_targets"]["protein_g"],
@@ -435,6 +438,7 @@ def add_exercise(payload: ExerciseInput, account: CurrentAccount):
             source="manual", **payload.model_dump(exclude={"on_date", "heart_rate"}), **heart_rate,
             volume_load=strength_volume(payload.sets, payload.reps, payload.weight_kg),
         )
+        log.trimp, _ = session_trimp(log)
         session.add(log)
         session.flush()
         return dict(logged_session(log, exercise), on_date=day)

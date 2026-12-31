@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
-import Chart from 'chart.js/auto'
+import Chart from './lineChart'
 import { request, signOut } from './api'
 import { FoodForm, TrainingForm, Transfers } from './Entries'
 import dashboardCss from '../../static/index.css?inline'
 import { ExerciseDetails } from './ExercisePicker'
 import ExerciseLibrary from './ExerciseLibrary'
 import { HeartRateLog } from './HeartRate'
+import { LoadCard, LoadHistory, TrimpScore } from './LoadView'
 import { sessionSources, sessionTypes } from './sessionLabels'
 import './extras.css'
 
@@ -48,8 +49,7 @@ function Trend({ series }) {
   </section>
 }
 
-function Targets({ today }) {
-  const load = today.load
+function Targets({ today, metric, select }) {
   return <>
     {today.incomplete_food_count > 0 && <p className="notice" role="status">
       {today.incomplete_food_count} incomplete food {today.incomplete_food_count === 1 ? 'entry' : 'entries'}. Totals are provisional.
@@ -57,11 +57,7 @@ function Targets({ today }) {
     {today.false_green && <p className="notice">Protein is {today.fixed_deviation.protein_g.status} against the fixed target
       {' '}but {today.deviation.protein_g.remaining} g below the dynamic target.</p>}
     <div className="grid-4">
-      <section className="card"><h2>Training Load (session-RPE)</h2>
-        <div className="big">{load.ratio == null ? 'No baseline' : load.ratio + '×'}</div>
-        <span className="badge b-blue">{load.phase}</span>
-        <p className="meta">Acute {load.acute} · Chronic {load.chronic}</p>
-      </section>
+      <LoadCard today={today} metric={metric} select={select}/>
       {nutrients.map(([metric,label,unit]) => {
         const key = metric + '_' + unit
         const d = today.deviation[key]
@@ -151,6 +147,7 @@ function Logs({ data, refresh }) {
             </p>
             <SessionDetails row={row}/>
             <HeartRateLog rates={row.heart_rate}/>
+            <TrimpScore row={row}/>
             <div className="session-values">
               <span>{row.performed_at.slice(0,10)}</span>
               <span>{row.duration_min ?? '–'} min</span><span>RPE {row.rpe ?? '–'}</span>
@@ -178,6 +175,7 @@ function validDashboardDay(value) {
 
 export default function Dashboard({ context, libraryOpen }) {
   const [incoming, setIncoming] = useState(null)
+  const [loadMetric, setLoadMetric] = useState('session_rpe')
   function selectExercise(item) {
     setIncoming(item)
     location.hash = 'home'
@@ -245,7 +243,10 @@ export default function Dashboard({ context, libraryOpen }) {
       data?.today.date !== day ? <p role="status">Loading…</p> :
       <div key={day}>
         <div className="status-bar">{day} · {data.profile.weight_kg} kg · {data.profile.height_cm} cm · {data.profile.age}y · {data.profile.sex} · Activity {data.profile.activity_factor} · {data.food_count} foods</div>
-        <Targets today={data.today}/>
+        <div className="load-overview">
+          <Targets today={data.today} metric={loadMetric} select={setLoadMetric}/>
+          <LoadHistory today={data.today} series={data.series} metric={loadMetric}/>
+        </div>
         <div className="grid-2">
           <FoodForm day={day} refresh={refresh}/>
           <TrainingForm day={day} age={data.profile.age} refresh={refresh} incoming={libraryOpen ? null : incoming} setIncoming={setIncoming}/>

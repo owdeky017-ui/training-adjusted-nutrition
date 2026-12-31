@@ -134,6 +134,8 @@ def exercise_backend(engine):
         added = next(row for row in records if row["id"] == log_id)
         assert added["session_type"] == "strength" and added["source"] == "manual"
         assert added["exercise"] == exercise and added["session_rpe"] == 180
+        assert added["trimp"] == workout.json()["trimp"] == 42.9
+        assert added["trimp_reason"] is None
         assert added["heart_rate"] == workout.json()["heart_rate"] == {
             "average": {"bpm": 145, "source": "device_reading"},
             "resting": {"bpm": 58, "source": "manual"},
@@ -200,7 +202,7 @@ def rehearse(tmp, directory, off):
                     assert report[key]["lookups"][label]["candidates"] == item["candidates"]
                 for x, y in zip(reference["summary"], report[key]["summary"], strict=True):
                     assert x["response"] == y["response"], (key, x["days"])
-            report["checks"] = "Full summaries, histories, food and exercise lookups, strength volume, distance, workout energy, heart rate snapshots, IDs, rollback, FK and write/delete passed."
+            report["checks"] = "Full summaries, histories, food and exercise lookups, strength volume, distance, workout energy, heart rate snapshots, TRIMP, IDs, rollback, FK and write/delete passed."
     finally:
         database.SessionLocal.configure(bind=source)
     return report

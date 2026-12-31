@@ -92,3 +92,39 @@ button:disabled { opacity: .6; cursor: default }
 @media (max-width: 440px) {
   .heart-pair { grid-template-columns: minmax(0, 1fr); gap: 6px; }
 }
+
+.load-card .meta { margin: 6px 0 10px; }
+.load-switch {
+  display: flex; padding: 3px; border-radius: 9px; background: var(--bg); gap: 3px;
+}
+.load-switch button {
+  flex: 1 1 auto; background: transparent; padding: 6px; border: 0;
+  color: #475569; font-size: .79rem; border-radius: 7px; cursor: pointer; font-weight: 600;
+}
+.load-switch [aria-pressed=true] { color: white; background: var(--accent); }
+.load-switch button:last-child[aria-pressed=true] { background: #0f766e; }
+.load-history {
+  display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(275px, 1fr);
+  margin-bottom: 16px; gap: 22px;
+}
+.load-history p { font-size: .79rem; color: #475569; margin: 9px 0 0; }
+.load-key, .load-coverage h2, .load-coverage dl div {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.load-key h2, .load-coverage h2 { margin: 0; }
+.load-key span { display: flex; align-items: center; gap: 6px; font-size: .8rem; font-weight: 600; }
+.load-key span::before { content: ''; width: 18px; height: 3px; border-radius: 2px; background: currentColor; }
+.load-canvas, .load-history .load-empty { position: relative; height: 112px; margin: 8px 0; }
+.load-history .load-empty { display: grid; place-items: center; background: var(--bg); border-radius: 8px; }
+.load-coverage { border-left: 1px solid var(--border); padding-left: 22px; }
+.load-coverage h2 span { font-size: .75rem; font-weight: 400; }
+.load-coverage dl { margin: 6px 0; font-size: .82rem; }
+.load-coverage dl div { border-bottom: 1px solid var(--border); padding: 6px 0; }
+.load-coverage dd { font-weight: 600; font-variant-numeric: tabular-nums; margin: 0; padding: 2px 7px; border-radius: 6px; }
+.load-gap { background: var(--amber-bg); color: #92400e; }
+.trimp-score { display: flex; gap: 4px 10px; flex-wrap: wrap; padding-top: 6px; color: #0f766e; font-size: .8rem; }
+.trimp-score.missing { color: #475569; }
+@media (max-width: 760px) {
+  .load-history { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .load-coverage { border-left: none; border-top: 1px solid var(--border); padding: 12px 0 0; }
+}

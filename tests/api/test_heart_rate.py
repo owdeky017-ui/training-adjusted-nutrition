@@ -69,7 +69,7 @@ def test_session_snapshot_survives_same_day_edits_and_backdating(client, session
                 "profile_sex": "male"}
     assert initial.json()["heart_rate"] == expected
     assert initial.json()["source"] == "manual"
-    assert session.get(ExerciseLog, initial.json()["id"]).trimp is None
+    assert session.get(ExerciseLog, initial.json()["id"]).trimp == initial.json()["trimp"] == 49.9
 
     change_profile(client, age=30, sex="female")
     change_profile(client, age=31)
@@ -88,6 +88,7 @@ def test_session_snapshot_survives_same_day_edits_and_backdating(client, session
     assert new["heart_rate"]["maximum"] == {"bpm": 186.3, "source": "tanaka_2001", "age": 31}
     assert new["heart_rate"]["profile_sex"] == "female"
     assert old["heart_rate"] == expected
+    assert old["trimp"] == 49.9 and new["trimp"] == 62.5
 
 
 def test_manual_max_and_sources_do_not_change_load_or_targets(client, summary):
@@ -102,8 +103,12 @@ def test_manual_max_and_sources_do_not_change_load_or_targets(client, summary):
     row, = saved["exercise_logs"]
     assert row["heart_rate"] == added.json()["heart_rate"] == {**rates, "profile_sex": "male"}
     assert row["session_rpe"] == 180
-    assert saved["today"] == baseline["today"]
-    assert saved["series"] == baseline["series"]
+    # Only the new parallel TRIMP view should differ.
+    for measured, empty in zip([saved["today"], *saved["series"]],
+                               [baseline["today"], *baseline["series"]], strict=True):
+        measured.pop("trimp")
+        empty.pop("trimp")
+        assert measured == empty
     client.delete(f"/api/exercise/{row['id']}").raise_for_status()
     assert summary(DAY)["exercise_logs"] == []
 
@@ -156,4 +161,4 @@ def test_historical_readings_are_private_and_not_relabelled(session, client, sum
     assert client.delete(f"/api/exercise/{foreign.id}").status_code == 404
     row, = summary(DAY)["exercise_logs"]
     assert row["heart_rate"] == {"average": {"bpm": 144, "source": None}}
-    assert "trimp" not in row
+    assert row["trimp"] is None and "profile sex" in row["trimp_reason"]

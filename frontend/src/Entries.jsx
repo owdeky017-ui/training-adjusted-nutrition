@@ -138,7 +138,8 @@ export function TrainingForm({ day, age, refresh, incoming, setIncoming }) {
       setHeartRevision(n => n + 1)
       setSessionType('general')
       setExercise(null)
-      setMessage('Session saved. Load ' + result.session_rpe + '.')
+      const score = result.trimp == null ? 'TRIMP unavailable.' : 'TRIMP ' + result.trimp + ' AU.'
+      setMessage('Session saved. Load ' + result.session_rpe + ' (session-RPE). ' + score)
       refresh()
     } catch (error) { setMessage(error.message) }
     finally { setBusy(false) }
