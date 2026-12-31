@@ -83,7 +83,8 @@ async def validation_error(request: Request, exc: RequestValidationError):
         "activity_factor": "activity level", "version": "profile version",
         "csv_text": "CSV text (up to 250,000 characters)", "start": "start date",
         "end": "end date", "raw_text": "food description", "quantity_g": "grams",
-        "food_id": "food selection", "exercise_id": "exercise selection", "q": "search text",
+        "food_id": "food selection", "portion_id": "portion selection",
+        "exercise_id": "exercise selection", "q": "search text",
         "muscle": "primary muscle", "equipment": "equipment", "level": "difficulty", "page": "page",
         "session_type": "session type", "sets": "sets", "reps": "reps per set",
         "heart_rate": "heart rate (1–300 bpm in steps of 0.1)", "estimate_for_age": "estimate age (18–81)",
@@ -115,7 +116,7 @@ class FoodInput(BaseModel):
 
 class FoodSelection(FoodInput):
     portion_id: int | None = Field(default=None, gt=0, le=2_147_483_647, strict=True)
-    food_id: int | None = Field(default=None, gt=0, le=2_147_483_647)
+    food_id: int | None = Field(default=None, gt=0, le=2_147_483_647, strict=True)
     quantity_g: float | None = Field(default=None, ge=MIN_GRAMS, le=MAX_GRAMS)
     unresolved: bool = False
 

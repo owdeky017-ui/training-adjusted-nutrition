@@ -3,6 +3,17 @@ import pytest
 from models import Food
 
 
+@pytest.mark.parametrize("field,label", [("food_id", "food selection"), ("portion_id", "portion selection")])
+@pytest.mark.parametrize("value", [True, "1", 1.0, 0, 2_147_483_648])
+def test_selection_ids_require_positive_integers(client, summary, field, label, value):
+    data = {"raw_text": "100g chicken breast", "food_id": 1, "quantity_g": 100, "on_date": "2026-12-20"}
+    before = summary()["food_logs"]
+    response = client.post("/api/food", json={**data, field: value})
+    assert response.status_code == 422
+    assert response.json() == {"fields": [field], "detail": f"Check {label} and try again."}
+    assert summary()["food_logs"] == before
+
+
 def test_food_selection_id_limit(client):
     data = {"raw_text": "100g oats", "quantity_g": 100}
     # An in-range ID still needs to refer to an actual catalogue row.

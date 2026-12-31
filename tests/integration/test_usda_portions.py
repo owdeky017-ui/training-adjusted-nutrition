@@ -94,6 +94,17 @@ def test_bad_input_or_reference_is_never_divided(value):
     assert convert(food, ref, 1, "cup") is None
 
 
+@pytest.mark.parametrize("measure_id,plural,unit", [
+    ("1000", "cups", "cup"), ("1019", "cans", "can"), ("1050", "slices", "slice"),
+])
+def test_only_one_plural_suffix_is_allowed(measure_id, plural, unit):
+    food = "Fish, tuna, canned, drained solids"
+    assert classify(food, "9999", "undetermined", "", plural) == (unit, None)
+    assert classify(food, "9999", "undetermined", "", plural + "s") == (None, "undetermined_measure")
+    assert classify(food, measure_id, plural, "", "") == (unit, None)
+    assert classify(food, measure_id, plural + "s", "", "") == (None, "unsupported_measure")
+
+
 def test_undetermined_is_not_a_unit():
     assert classify("Apple", "9999", "undetermined", "cup", "slice") == (None, "ambiguous_measure")
     assert classify("Apple", "9999", "undetermined", "", "medium slice")[0] is None
