@@ -7,8 +7,11 @@ const initialFilters = { q:'', muscle:'', equipment:'', level:'', page:1 }
 
 function label(value) {
   if (!value) return 'Not recorded'
-  if (value === 'none') return 'No equipment'
   return value.charAt(0).toUpperCase() + value.slice(1)
+}
+
+function equipmentLabel(value) {
+  return value === 'none' ? 'No equipment' : label(value)
 }
 
 function muscles(values) {
@@ -47,11 +50,11 @@ function Failure({ result }) {
   </p>
 }
 
-function Filter({ title, name, values, filters, change }) {
+function Filter({ title, name, values, filters, change, format = label }) {
   return <label>{title}
     <select value={filters[name]} onChange={event => change(name, event.target.value)}>
       <option value="">All</option>
-      {values.map(value => <option key={value} value={value}>{label(value)}</option>)}
+      {values.map(value => <option key={value} value={value}>{format(value)}</option>)}
     </select>
   </label>
 }
@@ -60,7 +63,7 @@ function Detail({ item, day, select }) {
   const facts = [
     ['Primary muscles', muscles(item.primary_muscles)],
     ['Secondary muscles', item.secondary_muscles?.length === 0 ? 'None listed' : muscles(item.secondary_muscles)],
-    ['Equipment', label(item.equipment)], ['Difficulty', label(item.level)],
+    ['Equipment', equipmentLabel(item.equipment)], ['Difficulty', label(item.level)],
     ['Category', label(item.category)], ['Mechanics', label(item.mechanic)],
     ['Force', label(item.force)], ['MET', item.met ?? 'Not recorded'],
   ]
@@ -164,7 +167,7 @@ export default function ExerciseLibrary({ day, onChoose }) {
           onChange={event => change('q', event.target.value)}/>
       </label>
       <Filter title="Primary muscle" name="muscle" values={options.data?.muscles || []} {...{filters,change}}/>
-      <Filter title="Equipment" name="equipment" values={options.data?.equipment || []} {...{filters,change}}/>
+      <Filter title="Equipment" name="equipment" format={equipmentLabel} values={options.data?.equipment || []} {...{filters,change}}/>
       <Filter title="Difficulty" name="level" values={options.data?.levels || []} {...{filters,change}}/>
     </div>
     {truncated && <p className="lib-help">Only the first five words are used.</p>}
@@ -186,7 +189,7 @@ export default function ExerciseLibrary({ day, onChoose }) {
               aria-pressed={item.id === active?.id} onClick={() => open(item.id)}>
               <span>
                 <strong>{item.name}</strong>
-                <span className="lib-caption">{muscles(item.primary_muscles)} · {label(item.equipment)}</span>
+                <span className="lib-caption">{muscles(item.primary_muscles)} · {equipmentLabel(item.equipment)}</span>
                 <span className="lib-reference">{item.catalogue || 'Local catalogue'} · #{item.id}</span>
               </span>
               <span className="lib-level">{item.level ? label(item.level) : 'Difficulty unknown'}</span>

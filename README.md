@@ -39,8 +39,11 @@ The migration neither imports USDA data nor assigns weights to historical meals.
 Use `python -m scripts.check_portions <extract-directory>` to verify local extracts
 without changing either application database.
 Back up existing files and upgrade each to head before launching.
-Opening the app requires an existing
-database. Importing the models never creates tables or migrates data.
+If a summary or food write fails with `no such column: portion_reference`,
+check `python -m alembic current` in the selected `FYP_DB_ENV`. Development
+and demo have separate migration histories. At revision 0009 an empty
+`food_portions` table is valid. Existing food-specific serving labels still work.
+Opening the app requires an existing database. Importing the models never creates tables or migrates data.
 Setup applies Alembic revisions to a private file before seeding it. SQLite
 remains the local database. [The PostgreSQL rehearsal](docs/stage-one.md#postgresql)
 compares synthetic copies in a separate schema.

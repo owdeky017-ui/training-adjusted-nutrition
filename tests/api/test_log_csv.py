@@ -3,10 +3,21 @@ import io
 
 from fastapi.testclient import TestClient
 
+import log_csv
 from main import app
 
 HEADER = "import_id,date,type,food,duration_min,rpe\n"
 BASE = "/api/logs/csv"
+
+
+def test_csv_mapping_preserves_a_resolver_reference(monkeypatch, session):
+    # CSV currently rejects choices. Exercise the mapping with a synthetic resolver result only.
+    item = log_csv.select_entry(session, "100g oats", fuzzy=False)
+    item.update(portion_source="usda_portion", portion_reference="test release · test portion")
+    monkeypatch.setattr(log_csv, "select_entry", lambda db, text, fuzzy: item)
+    row = dict(date="2026-12-20", type="food", food="100g oats", duration_min="", rpe="")
+    record = log_csv.parse_row(row, 1, session)
+    assert record.portion_reference == item["portion_reference"]
 
 
 def test_month_import_preview_retry_and_export(client, summary):
