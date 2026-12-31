@@ -246,6 +246,14 @@ See the [independent calculations](docs/trimp-reference.md) and
 [API, historical data policy and verification steps](docs/trimp.md).
 This stage reuses schema 0008. No backfill or new migration is needed.
 
+### Stage 3.4 · Compare rolling ACWR and EWMA offline
+
+Run `python -S -m scripts.compare_load` from the repository root for the
+E6 detection results. Add `--daily` for the daily CSV. The [fixed basketball
+schedule](docs/e6-protocol.md) and [results and checks](docs/rolling-ewma.md)
+cover warm-up, missing days, response delays, misses and false alerts.
+The dashboard and nutrition targets retain their existing calculations.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.

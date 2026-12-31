@@ -6,15 +6,9 @@ so it applies only where heart rate was recorded.
 """
 
 import math
-from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-
-from sqlalchemy import func, select
-
-from domain.dates import within_days
-
-from models import ExerciseLog
+from typing import NamedTuple
 
 TRIMP_COEF = {
     "male": (0.64, 1.92),
@@ -88,13 +82,22 @@ class _Day:
     total: int = 0
 
 
-def _training_days(session, user_id, start, end):
-    """One bounded projection for both metrics. Older snapshots may lack a stored score."""
+def daily_loads(session, user_id, start, end):
+    """One ordered calendar of recorded loads, including dates with no logs."""
+    # Keep the offline window calculations usable without an ORM or application.
+    from sqlalchemy import select
+
+    from domain.dates import within_days
+    from models import ExerciseLog
+
     log = ExerciseLog
     stmt = select(
         log.performed_at, log.duration_min, log.rpe, log.hr_avg, log.hr_rest, log.hr_max, log.hr_sex
     ).where(log.user_id == user_id, within_days(log.performed_at, start, end))
-    daily = defaultdict(_Day)
+    daily = {
+        (start + timedelta(days=i)).isoformat(): _Day()
+        for i in range((end - start).days + 1)
+    }
     for row in session.execute(stmt):
         day = daily[row.performed_at[:10]]
         day.total += 1
@@ -119,15 +122,12 @@ def _window_sum(session, user_id, on_date, days, metric=DEFAULT_METRIC):
     """Sum a closed interval with exactly days calendar dates."""
     end = date.fromisoformat(on_date)
     start = end - timedelta(days=days - 1)
-    if metric == "trimp":
-        rows = _training_days(session, user_id, start, end)
-        return _trimp_total(rows.values())[0]
-    if metric != DEFAULT_METRIC:
+    if metric not in (DEFAULT_METRIC, "trimp"):
         raise ValueError(f"Unsupported load metric: {metric}")
-    stmt = select(func.sum(ExerciseLog.rpe * ExerciseLog.duration_min)).where(
-        ExerciseLog.user_id == user_id, within_days(ExerciseLog.performed_at, start, end),
-    )
-    return float(session.scalar(stmt) or 0)
+    rows = daily_loads(session, user_id, start, end).values()
+    if metric == "trimp":
+        return _trimp_total(rows)[0]
+    return sum(day.rpe for day in rows)
 
 
 def acute_load(session, user_id, on_date, days=7, metric=DEFAULT_METRIC):
@@ -142,25 +142,84 @@ def chronic_load(session, user_id, on_date, days=28, metric=DEFAULT_METRIC):
     return None if total is None else round(total / (days / 7), 1)
 
 
-def session_windows(session, user_id, start, end):
-    """Include the 27 preceding days even for the first visible chart point."""
-    first = start - timedelta(days=27)
-    daily = _training_days(session, user_id, first, end)
+class Window(NamedTuple):
+    """Both components in weekly units. Keep the existing pair interface."""
+
+    acute: float | None
+    chronic: float | None
+
+    @property
+    def ratio(self):
+        return load_ratio(self.acute, self.chronic)
+
+
+def _check_load(value):
+    if value is not None and (not math.isfinite(value) or value < 0):
+        raise ValueError("Daily load must be finite and non-negative, or None")
+
+
+def rolling_windows(daily):
+    """One pair per calendar day. A gap expires separately from each window."""
     history = []
+
+    def weekly_load(days):
+        values = history[-days:]
+        if len(values) < days or None in values:
+            return None
+        return round(sum(values) / (days // 7), 1)
+
+    windows = []
+    for value in daily:
+        _check_load(value)
+        history.append(value)
+        windows.append(Window(weekly_load(7), weekly_load(28)))
+    return windows
+
+
+def ewma_windows(daily, *, acute_days=7, chronic_days=28):
+    """Update from the full supplied history. Re-seed after an unknown day."""
+    if (type(acute_days) is not int or type(chronic_days) is not int
+            or not 0 < acute_days < chronic_days):
+        raise ValueError("Expected integer spans with 0 < acute_days < chronic_days")
+    fast = 2 / (acute_days + 1)
+    slow = 2 / (chronic_days + 1)
+    count = 0
+    windows = []
+    for value in daily:
+        _check_load(value)
+        if value is None:
+            count = 0
+            windows.append(Window(None, None))
+            continue
+        if count == 0:
+            acute = chronic = value
+        else:
+            acute += fast * (value - acute)
+            chronic += slow * (value - chronic)
+        count += 1
+        if count < 3 * chronic_days:
+            windows.append(Window(None, None))
+        else:
+            windows.append(Window(round(acute * 7, 1), round(chronic * 7, 1)))
+    return windows
+
+
+def session_windows(session, user_id, start, end):
+    """The dashboard keeps the original rolling calendar, including 27 prior days."""
+    daily = daily_loads(session, user_id, start - timedelta(days=27), end)
+    history = list(daily.values())
+    rpe = rolling_windows(day.rpe for day in history)
     windows = {}
-    for index in range((end - first).days + 1):
-        key = (first + timedelta(days=index)).isoformat()
-        history.append(daily[key])
+    for index, key in enumerate(daily):
         if index < 27:
             continue
-        week, month = history[-7:], history[-28:]
-        # Keep the original unrounded session-RPE arithmetic for nutrition.
-        rpe = round(sum(d.rpe for d in week), 1), round(sum(d.rpe for d in month) / 4, 1)
-        today, day_count = _trimp_total(history[-1:])
+        month = history[index - 27:index + 1]
+        week = month[-7:]
+        today, day_count = _trimp_total(month[-1:])
         acute, week_count = _trimp_total(week)
         total, month_count = _trimp_total(month)
         chronic = None if total is None else round(total / 4, 1)
-        windows[key] = rpe, {
+        windows[key] = rpe[index], {
             "daily": today, "acute": acute, "chronic": chronic,
             "ratio": load_ratio(acute, chronic),
             "coverage": {"day": day_count, "7d": week_count, "28d": month_count},
