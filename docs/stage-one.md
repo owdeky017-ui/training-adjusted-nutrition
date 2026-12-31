@@ -72,14 +72,15 @@ Both dashboards use the same evidence for each saved entry.
 | Field | Interpretation |
 | --- | --- |
 | Identification | Standard name, alias, user confirmation or unresolved text. |
-| Weight source | Entered grams or kilograms, a food-specific portion, a per-item estimate, a generic portion estimate, a default serving, the 100 g fallback or an edited weight. Confirming a suggested weight retains its source. |
+| Weight source | Entered grams or kilograms, a food-specific portion, a reviewed USDA reference, a per-item estimate, a generic portion estimate, a default serving, the 100 g fallback or an edited weight. Confirming a suggested weight retains its source. |
 | Warnings | Only missing energy, protein or carbohydrate affects daily targets. Missing fat displays a dash. Unresolved entries retain the input and a single status. Both dashboards count an incomplete entry once. |
 
 Parse a count and unit first, then calculate each candidate's weight. When the
 unit agrees with the serving label, scale the reference grams by the requested
 count divided by the reference count. In the demo, two bowls of rice use
-2 × 180 g. A cup of rice has no matching reference and uses the generic
-cup estimate. Units such as cans require a matching label. Without a usable
+2 × 180 g. From revision 0009, a cup of rice in that SR-labelled demo row
+needs a compatible reference or an explicit weight. A generic cup still
+applies to non-USDA oats without a specific serving. Without a usable
 weight, the entry can be kept as unresolved. Explicit weights take precedence.
 
 For a count without a unit, check for a complete catalogue name such as
@@ -103,7 +104,8 @@ one decimal place.
 An optional preview `notice` distinguishes an invalid weight, an identified
 food without a usable portion, and an unsuccessful lookup with a portion.
 A short name can fail even when it occurs inside longer catalogue names.
-The current importer does not read USDA `food_portion.csv`. No container
+The [USDA follow-up](usda-portions.md) adds a separate portion import
+and reviewed short-name choices for raw bananas and tuna. No container
 weight is inferred from a similar name.
 
 Without a quantity, use the food's default serving or fall back to 100 g.
@@ -207,7 +209,7 @@ add `--directory ../inputs` to repeat the catalogue workload.
 
 | Records | Ownership and checks |
 | --- | --- |
-| foods, food_aliases, exercises | Shared catalogue. Preserve source IDs, keys and candidate ordering. |
+| foods, food_aliases, food_portions, exercises | Shared catalogue. Preserve source IDs, keys and candidate ordering. |
 | users, login_sessions | Account and session state. Only synthetic accounts enter the rehearsal. |
 | profiles, profile_history | Per owner. Compare current and historical measurements. |
 | food_log, exercise_log, imported_rows | Per owner. Check counts, invalid owners, transactional rollback and API results. |

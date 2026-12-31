@@ -67,9 +67,22 @@ def test_concurrent_creation(db_paths):
 
 
 @pytest.mark.parametrize("mode, script", [("development", init_db), ("demo", seed_demo)])
-def test_setup_command_refuses_to_replace_an_existing_database(db_paths, mode, script):
+def test_setup_command_refuses_to_replace_an_existing_database(db_paths, mode, script, monkeypatch):
+    monkeypatch.setattr("sys.argv", [script.__file__])
     path = db_paths[mode]
     path.write_bytes(b"keep this database")
     with pytest.raises(SystemExit, match="Database already exists"):
         runpy.run_path(script.__file__, run_name="__main__")
     assert path.read_bytes() == b"keep this database"
+
+
+def test_new_catalogue_only_namespaces_new_examples(db_paths, monkeypatch):
+    monkeypatch.setattr("sys.argv", [init_db.__file__, "--catalogue"])
+    runpy.run_path(init_db.__file__, run_name="__main__")
+    with closing(database.connect()) as conn:
+        assert [row["source"] for row in conn.execute("SELECT source FROM foods ORDER BY id")] == [
+            "fixture", "fixture", "off"]
+    before = db_paths["development"].read_bytes()
+    with pytest.raises(SystemExit, match="Database already exists"):
+        runpy.run_path(init_db.__file__, run_name="__main__")
+    assert before == db_paths["development"].read_bytes()

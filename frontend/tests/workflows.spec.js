@@ -13,6 +13,46 @@ async function foodShot(record, name) {
   }
 }
 
+for (const legacy of [false, true]) {
+  const ui = legacy ? 'legacy' : 'react'
+  test(ui + ' requires a USDA portion choice and keeps the selected source after reload', async ({page}) => {
+    await signIn(page)
+    if (legacy) {
+      await page.route('https://cdn.jsdelivr.net/**', route => route.fulfill({
+        path: path.resolve('node_modules/chart.js/dist/chart.umd.min.js'), contentType: 'application/javascript'
+      }))
+      await page.goto('/legacy?on_date=2026-12-29')
+    } else {
+      await page.setViewportSize({width:390, height:844})
+      await page.getByLabel('Dashboard date').fill('2026-12-29')
+      await expect(page.locator('.status-bar')).toContainText('2026-12-29')
+    }
+    const input = legacy ? page.locator('#foodInput') : page.getByLabel('Food entry')
+    const confirm = page.getByRole('button', {name:legacy ? 'Confirm' : 'Confirm food', exact:true})
+    const choices = page.getByLabel('Suggested foods')
+    await input.fill('1 cup of bananas raw')
+    await page.getByRole('button', {name:'Add Food'}).click()
+    await expect(confirm).toBeDisabled()
+    await expect(choices.locator('option')).toHaveCount(3)
+    await choices.selectOption({index:1})
+    await expect(page.getByLabel('Grams')).toHaveValue('225')
+    await choices.selectOption({index:2})
+    await expect(page.getByLabel('Grams')).toHaveValue('150')
+    await expect(page.locator(legacy ? '#portionDetail' : '.portion-detail')).toContainText('cup, sliced')
+    if (!legacy) expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await foodShot(page.locator(legacy ? '#reviewFood' : '.review'), ui + '-review')
+    await confirm.click()
+    const saved = page.locator('.food-record').filter({hasText:'portion 93512'})
+    await expect(saved).toContainText('USDA portion estimate')
+    await page.reload()
+    await expect(saved).toContainText('150 g')
+    await expect(saved).toContainText('FDC 173944')
+    await foodShot(saved, ui + '-saved')
+    await saved.getByRole('button').click()
+    await expect(saved).toHaveCount(0)
+  })
+}
+
 async function signIn(page) {
   await page.goto('/')
   await expect(page).toHaveURL(/\/ui\/$/)
@@ -50,7 +90,7 @@ test('demo compares with Jinja and keeps the selected day during slow requests',
   await legacy.locator('#cancelFood').click()
   await legacy.locator('#foodInput').fill('100g chiken breast')
   await legacy.locator('form').first().getByRole('button').click()
-  await expect(legacy.locator('#matches')).toBeVisible()
+  await expect(legacy.getByLabel('Suggested foods')).toBeVisible()
   await legacy.locator('#cancelFood').click()
   await legacy.locator('#foodInput').fill('200g chicken breast')
   await legacy.getByRole('button',{name:'Add Food'}).click()

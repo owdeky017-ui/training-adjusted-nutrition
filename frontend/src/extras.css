@@ -4,6 +4,8 @@
 .trend { margin-bottom: 16px }
 .trend .btn[aria-pressed=true] { background: var(--accent); color: white }
 .review { margin-top: 12px }
+.review .portion-detail, .review [role=status] { flex-basis: 100%; overflow-wrap: anywhere }
+.portion-detail { font-size: .9rem; line-height: 1.5 }
 .review select { max-width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px }
 .review input[type=number] { width: 110px }
 .transfers summary { cursor: pointer; font-weight: 600 }

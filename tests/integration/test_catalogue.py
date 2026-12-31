@@ -31,9 +31,11 @@ def test_imported_food_without_portion_metadata_needs_grams(session):
         assert resolve(session, f"120 g {name}")["quantity_g"] == 120
 
 
-def test_short_name_without_a_candidate_does_not_claim_a_portion_was_found(session):
+def test_short_name_without_a_reference_requires_total_grams(session):
     rows = [dict(code="01", name="Fish tuna canned in spring water", kcal=100, protein=20, carb=0, fat=2)]
     import_rows(session, "usda_sr", rows)
     result = preview(session, "1 can of tuna")
-    assert result["candidates"] == [] and "more specific food name" in result["notice"]
+    choice, = result["candidates"]
+    assert choice["quantity_g"] is None and result["needs_confirmation"]
+    assert "more specific food name" in preview(session, "1 can of xyzzy")["notice"]
     assert "notice" not in preview(session, "unknownxyz")

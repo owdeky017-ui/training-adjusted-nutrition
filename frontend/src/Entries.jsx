@@ -28,8 +28,8 @@ export function FoodForm({ day, refresh }) {
         return
       }
       setPreview(result)
-      setIndex(0)
-      setGrams(result.candidates[0]?.quantity_g ?? '')
+      setIndex(result.choose_food ? -1 : 0)
+      setGrams(result.choose_food ? '' : result.candidates[0]?.quantity_g ?? '')
     } catch (e) { setMessage(e.message) }
     finally { setBusy(false) }
   }
@@ -44,7 +44,7 @@ export function FoodForm({ day, refresh }) {
     if (busy) return
     setBusy(true)
     try {
-      await persist(unresolved ? { unresolved: true } : { food_id: item.food_id, quantity_g: Number(grams) })
+      await persist(unresolved ? { unresolved: true } : { food_id: item.food_id, portion_id: item.portion_id, quantity_g: Number(grams) })
     } catch (e) { setMessage(e.message) }
     finally { setBusy(false) }
   }
@@ -56,19 +56,25 @@ export function FoodForm({ day, refresh }) {
       <button className="btn btn-primary" disabled={busy}>Add Food</button>
     </form>
     {items && <form className="review" onSubmit={e => { e.preventDefault(); save(false) }}>
-      {item ? <>
+      {items.length ? <>
+        {preview.choose_food && <div role="status">{preview.notice}</div>}
         <select aria-label="Suggested foods" value={index} onChange={e => {
           const i = Number(e.target.value)
           setIndex(i)
-          setGrams(items[i].quantity_g ?? '')
-        }}>
-          {items.map((c,i) => <option value={i} key={c.food_id}>
-            {[c.name, c.brand, c.quantity_g == null ? 'Total weight required' : c.quantity_g + ' g (' + c.evidence.weight_source + ')'].filter(Boolean).join(' · ')}
+          setGrams(items[i]?.quantity_g ?? '')
+        }} disabled={busy}>
+          {preview.choose_food && <option value={-1} disabled>Choose food and portion…</option>}
+          {items.map((c,i) => <option value={i} key={c.food_id + ':' + i}>
+            {[c.quantity_g == null ? 'Total weight required' : c.quantity_g + ' g', c.name, c.brand,
+              c.portion_reference || c.catalogue || c.evidence.weight_source].filter(Boolean).join(' · ')}
           </option>)}
         </select>
-        <label>{item.quantity_g == null ? 'Total grams' : 'Grams'} <input type="number" value={grams} min=".1" max="100000" step=".1" required
+        {preview.choose_food && item && <div className="portion-detail">
+          <strong>{item.name}</strong> · {item.portion_reference || item.catalogue}
+        </div>}
+        <label>{item?.quantity_g == null ? 'Total grams' : 'Grams'} <input type="number" value={grams} min=".1" max="100000" step=".1" required disabled={!item || busy}
           onChange={e => setGrams(e.target.value)}/></label>
-        <button className="btn btn-primary" disabled={busy}>Confirm food</button>
+        <button className="btn btn-primary" disabled={!item || busy}>Confirm food</button>
       </> : <span role="status">{preview.notice || 'No food identified.'}</span>}
       <button type="button" className="btn" disabled={busy} onClick={() => save(true)}>Keep unresolved</button>
       <button type="button" className="btn" disabled={busy} onClick={() => {setPreview(null); setMessage('')}}>Cancel</button>

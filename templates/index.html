@@ -76,7 +76,8 @@
           <button class="btn btn-primary" type="submit">Add Food</button>
         </form>
         <form id="reviewFood" style="display:none" aria-label="Review food">
-          <select id="matches" aria-label="Suggested foods" style="max-width:100%"></select>
+          <select id="foodMatches" aria-label="Suggested foods" style="max-width:100%"></select>
+          <div id="portionDetail" style="flex-basis:100%;overflow-wrap:anywhere" hidden></div>
           <label>Grams <input id="portion" type="number" step="0.1" min="0.1" max="100000" required></label>
           <button class="btn btn-primary">Confirm</button>
           <button class="btn" type="button" id="unknown">Keep unresolved</button>
@@ -323,6 +324,7 @@
                 <div><dt>Identification</dt><dd>${esc(info.identification)}</dd></div>
                 <div><dt>Weight source</dt><dd>${esc(info.weight_source)}</dd></div>
               </dl>
+              ${r.portion_reference ? `<div class="food-raw">${esc(r.portion_reference)}</div>` : ""}
               <div class="food-macros">${nutrientValue(r.kcal)} kcal · Protein ${nutrientValue(r.protein_g)} g · Carbs ${nutrientValue(r.carb_g)} g · Fat ${nutrientValue(r.fat_g)} g</div>
               ${info.missing_targets.length ? `<div class="food-missing">Missing ${esc(info.missing_targets.join(", "))}</div>` : ""}`}
             </li>`;
@@ -348,13 +350,16 @@
     const foodInput = document.getElementById("foodInput");
     const feedback = document.getElementById("foodFeedback");
     const picker = document.getElementById("datePicker");
-    const matches = document.getElementById("matches");
+    const matches = document.getElementById("foodMatches");
     const portion = document.getElementById("portion");
+    const detail = document.getElementById("portionDetail");
+    let selection = null;
     let draft = null;
     let saving = false;
 
     function resetFood() {
-      draft = null;
+      draft = selection = null;
+      detail.hidden = true;
       review.style.display = "none";
       feedback.textContent = "";
     }
@@ -379,15 +384,28 @@
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        const { entry, candidates, needs_confirmation, notice } = await res.json();
+        const { entry, candidates, needs_confirmation, notice, choose_food } = await res.json();
         if (draft !== payload || picker.value !== payload.on_date) return;
         if (!needs_confirmation && entry.food_id != null) return saveFood({});
-        matches.replaceChildren(...candidates.map(c =>
-          new Option([c.name, c.brand, c.quantity_g == null ? "Total weight required" : c.quantity_g + " g (" + c.evidence.weight_source + ")"].filter(Boolean).join(" · "), c.food_id)));
-        matches.onchange = () => { portion.value = candidates[matches.selectedIndex].quantity_g ?? ""; };
+        matches.replaceChildren(...candidates.map((c, i) =>
+          new Option([c.quantity_g == null ? "Total weight required" : c.quantity_g + " g", c.name, c.brand,
+            c.portion_reference || c.catalogue || c.evidence.weight_source].filter(Boolean).join(" · "), i)));
+        if (choose_food) {
+          const prompt = new Option("Choose food and portion…", "", true, true);
+          prompt.disabled = true;
+          matches.prepend(prompt);
+          matches.selectedIndex = 0;
+        }
+        matches.onchange = () => {
+          selection = candidates[matches.value];
+          portion.value = selection?.quantity_g ?? "";
+          portion.disabled = review.querySelector("button").disabled = !selection;
+          detail.hidden = !choose_food || !selection;
+          detail.textContent = detail.hidden ? "" : selection.name + " · " + (selection.portion_reference || selection.catalogue);
+        };
         matches.hidden = portion.parentElement.hidden = review.querySelector("button").hidden = !candidates.length;
-        if (candidates.length) matches.onchange();
-        feedback.textContent = candidates.length ? "Check the food and weight before saving."
+        matches.onchange();
+        feedback.textContent = candidates.length ? notice || "Check the food and weight before saving."
           : notice || "No food identified. Keep the text or cancel.";
         review.style.display = "flex";
       } catch (error) {
@@ -419,7 +437,7 @@
     }
     review.onsubmit = event => {
       event.preventDefault();
-      saveFood({ food_id: Number(matches.value), quantity_g: portion.valueAsNumber });
+      if (selection) saveFood({ food_id: selection.food_id, portion_id: selection.portion_id, quantity_g: portion.valueAsNumber });
     };
     document.getElementById("unknown").onclick = () => saveFood({ unresolved: true });
 

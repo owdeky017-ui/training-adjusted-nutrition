@@ -17,24 +17,26 @@ from domain.resolver import norm
 from models import Food
 
 
+def archive_rows(archive, table):
+    name, = [name for name in archive.namelist() if Path(name).name == table + ".csv"]
+    with archive.open(name) as stream:
+        yield from csv.DictReader(TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
+
+
 def usda_rows(path):
     with ZipFile(path) as archive:
-        def rows(table):
-            name, = [name for name in archive.namelist() if Path(name).name == table + ".csv"]
-            with archive.open(name) as stream:
-                yield from csv.DictReader(TextIOWrapper(stream, encoding="utf-8-sig", newline=""))
 
         # Choose by nutrient number AND unit. Ignore kJ and non-gram macro fields.
-        nutrients = {r["id"]: r["nutrient_nbr"] for r in rows("nutrient")
+        nutrients = {r["id"]: r["nutrient_nbr"] for r in archive_rows(archive, "nutrient")
                      if (r["nutrient_nbr"], r["unit_name"].upper()) in
                      {("208", "KCAL"), ("957", "KCAL"), ("958", "KCAL"),
                       ("203", "G"), ("204", "G"), ("205", "G")}}
         values = defaultdict(dict)
-        for r in rows("food_nutrient"):
+        for r in archive_rows(archive, "food_nutrient"):
             number = nutrients.get(r["nutrient_id"])
             if number and r["amount"]:
                 values[r["fdc_id"]][number] = r["amount"]
-        for food in rows("food"):
+        for food in archive_rows(archive, "food"):
             v = values.get(food["fdc_id"], {})
             yield dict(code=food["fdc_id"], name=food["description"],
                        kcal=v.get("208") or v.get("957") or v.get("958"),

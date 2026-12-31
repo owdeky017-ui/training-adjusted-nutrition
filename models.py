@@ -103,6 +103,33 @@ class Food(Base):
     serving_label: Mapped[str | None]
 
 
+class FoodPortion(Base):
+    """One immutable observation in a specific release of a USDA archive."""
+
+    __tablename__ = "food_portions"
+    __table_args__ = (
+        UniqueConstraint("source", "version", "portion_id"),
+        Index("idx_portions_food_unit", "food_id", "unit"),
+        {"sqlite_autoincrement": True},
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    food_id: Mapped[int] = mapped_column(ForeignKey("foods.id"))
+    source: Mapped[str]
+    version: Mapped[str]
+    fdc_id: Mapped[str]
+    food_name: Mapped[str]
+    portion_id: Mapped[str]
+    amount: Mapped[float]
+    measure_unit_id: Mapped[str]
+    measure_name: Mapped[str | None]
+    portion_description: Mapped[str]
+    modifier: Mapped[str]
+    gram_weight: Mapped[float]
+    unit: Mapped[str | None]
+    rejection_reason: Mapped[str | None]
+
+
 class FoodAlias(Base):
     __tablename__ = "food_aliases"
 
@@ -132,6 +159,7 @@ class FoodLog(Base):
     method: Mapped[str | None]
     created_at: Mapped[str] = mapped_column(server_default=utc_timestamp())
     portion_source: Mapped[str | None]
+    portion_reference: Mapped[str | None]
 
 
 class ImportedRow(Base):

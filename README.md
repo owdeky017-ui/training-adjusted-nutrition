@@ -14,6 +14,7 @@ Nutrition targets that move with training load.
 - `scripts/run_demo.py` — disposable local demo with a temporary account
 - `scripts/import_exercises.py` — verified Free Exercise DB text import and offline snapshot
 - `scripts/import_catalogue.py` — checked USDA archive and Open Food Facts import
+- [USDA portion references and short names](docs/usda-portions.md) — isolated replay, explicit selection and provenance
 - `scripts/benchmark_summary.py`, `evaluate_resolver.py`, `measure_catalogue.py` and `rehearse_postgres.py` — isolated experiments
 - `static/` — styles shared by both interfaces
 - `log_csv.py` — account-specific CSV preview, import and report export
@@ -33,6 +34,10 @@ session table `login_sessions` from revision `0002`, `profile_history` from
 `food_log`. Revision `0006` adds session type and source to `exercise_log`.
 Revision `0007` adds nullable distance and reported workout energy to the same table.
 Revision `0008` adds seven nullable fields for heart-rate inputs and their origins.
+Revision `0009` adds `food_portions` and an optional reference snapshot on `food_log`.
+The migration neither imports USDA data nor assigns weights to historical meals.
+Use `python -m scripts.check_portions <extract-directory>` to verify local extracts
+without changing either application database.
 Back up existing files and upgrade each to head before launching.
 Opening the app requires an existing
 database. Importing the models never creates tables or migrates data.

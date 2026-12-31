@@ -1,3 +1,4 @@
+from collections import defaultdict
 import math
 import re
 
@@ -5,7 +6,8 @@ from rapidfuzz import fuzz, process
 from sqlalchemy import func, select
 
 from domain.deviation import TARGET_NUTRIENTS
-from models import Food, FoodAlias, FoodLog
+from domain import portions
+from models import Food, FoodAlias, FoodLog, FoodPortion
 
 
 MIN_GRAMS, MAX_GRAMS = 0.1, 100_000
@@ -35,12 +37,14 @@ IDENTIFICATION = {
     "exact": "Standard name",
     "alias": "Alias",
     "suggestion": "Similar name",
+    "short": "Short name",
     "confirmed": "User confirmed",
     "unresolved": "Unresolved",
 }
 WEIGHT_SOURCES = {
     "explicit": "Entered weight",
     "food_portion": "Food-specific portion",
+    "usda_portion": "USDA portion estimate",
     "item_count": "Estimated by item count",
     "portion": "Portion estimate",
     "serving": "Default serving",
@@ -121,6 +125,8 @@ def _portion_weight(row, portion):
             # A bare count means individual items, never bowls, packages or default servings.
             if unit == "item" and reference_unit in {"medium", "egg", "piece", "breast", "fillet"}:
                 return count * row.serving_g / reference_count, "item_count"
+    if row.source in portions.SOURCES and unit in portions.UNITS:
+        return None
     if unit in GENERIC_GRAMS:
         return count * GENERIC_GRAMS[unit], "portion"
     return None
@@ -137,7 +143,28 @@ SUGGESTION_CUTOFF = 78
 MAX_DIRECT_MATCHES = 20
 
 
-def _matches(session, key, fuzzy):
+# Narrow families, not substring hits. "Banana chips" and "tuna salad" stay out.
+BANANA_NAMES = ("bananas raw", "banana raw", "bananas overripe raw",
+                "bananas ripe and slightly ripe raw")
+
+
+def _short_names(session, key, unit):
+    if key in {"banana", "bananas"}:
+        condition = Food.name_norm.in_(BANANA_NAMES)
+    elif key == "tuna":
+        name = " " + Food.name_norm + " "
+        condition = (Food.name_norm.startswith("fish tuna ") | Food.name_norm.startswith("tuna "))
+        state = name.contains(" canned ")
+        if unit != "can":
+            state = state | name.contains(" fresh ")
+        condition = condition & state & ~name.contains(" salad ")
+    else:
+        return []
+    return session.scalars(select(Food).where(Food.source.in_(portions.SOURCES), condition)
+                           .order_by(Food.id).limit(MAX_DIRECT_MATCHES)).all()
+
+
+def _matches(session, key, fuzzy, unit=None, selected_id=None):
     if not key:
         return [], "unresolved"
     exact = session.scalars(
@@ -152,6 +179,19 @@ def _matches(session, key, fuzzy):
     if aliases:
         return aliases, "alias"
     if not fuzzy or len(key) < 4:
+        return [], "unresolved"
+
+    short = _short_names(session, key, unit)
+    if short:
+        return short, "short"
+
+    if selected_id is not None:
+        # Confirmation only needs to score this label and its aliases, never rank the catalogue again.
+        row = session.get(Food, selected_id)
+        if row is not None:
+            aliases = session.scalars(select(FoodAlias.alias_norm).where(FoodAlias.food_id == selected_id))
+            if any(fuzz.ratio(key, label) >= SUGGESTION_CUTOFF for label in [row.name_norm, *aliases]):
+                return [row], "suggestion"
         return [], "unresolved"
 
     # fuzz.ratio cannot exceed 200 * min(a, b) / (a + b) for lengths a, b.
@@ -175,7 +215,22 @@ def _matches(session, key, fuzzy):
     return [foods[i] for i in ids if i in foods], "suggestion"
 
 
-def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None):
+def _choices(session, key, fuzzy, portion, selected_id=None):
+    unit = portion[1] if portion else None
+    rows, method = _matches(session, key, fuzzy, unit, selected_id)
+    refs = defaultdict(list)
+    if unit in portions.UNITS:
+        ids = [row.id for row in rows if row.source in portions.SOURCES]
+        if ids:
+            query = select(FoodPortion).where(
+                FoodPortion.food_id.in_(ids), FoodPortion.unit == unit,
+                FoodPortion.rejection_reason.is_(None)).order_by(FoodPortion.id)
+            for ref in session.scalars(query):
+                refs[ref.food_id].append(ref)
+    return [(row, ref) for row in rows for ref in refs.get(row.id, [None])], method
+
+
+def _entry(raw_text, key, row, method, quantity, portion, *, ref=None, reviewed_grams=None):
     if row is None:
         return food_result(dict(
             raw_text=raw_text, matched_key=key, food_id=None, name=None, brand=None,
@@ -184,10 +239,15 @@ def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None
         ))
     if quantity is not None:
         grams, source = quantity, "explicit"
-    elif portion is not None:
-        converted = _portion_weight(row, portion)
+    elif ref is not None:
+        grams = portions.convert(row, ref, *portion)
+        if grams is None:
+            return None
+        source = "usda_portion"
+    elif portion is not None or method == "short":
+        converted = None if method == "short" else _portion_weight(row, portion)
         if converted is None:
-            if portion[1] != "item":
+            if method != "short" and portion[1] != "item":
                 return None
             if reviewed_grams is None:
                 # A selectable food with no guessed weight. Only a reviewed total can be saved.
@@ -222,19 +282,27 @@ def _entry(raw_text, key, row, method, quantity, portion, *, reviewed_grams=None
         kcal=scaled(row.kcal_100g), protein_g=scaled(row.protein_100g),
         carb_g=scaled(row.carb_100g), fat_g=scaled(row.fat_100g),
         method=method, portion_source=source,
+        portion_reference=portions.citation(ref, portion[0]) if source == "usda_portion" else None,
     ))
 
 
 def _parse(session, raw_text):
     qty, rest = parse_quantity(raw_text)
     portion = None
-    if qty is None:
+    if qty is not None:
+        # "120 g 1 medium banana" still uses the explicit weight.
+        measure = _measure(rest)
+        if measure and measure[2] and not _matches(session, norm(rest), fuzzy=False)[0]:
+            rest = measure[2]
+    else:
         # Never turn an invalid explicit weight into a fuzzy or default serving.
         if _WEIGHT_RE.match(rest):
             return None, None, None
         measure = _measure(rest)
         if measure and measure[2]:
             count, unit, rest = measure
+            if not portions.positive(count):
+                return None, None, None
             portion = (count, unit)
         elif match := _COUNT_RE.fullmatch(rest.strip()):
             number, food = match.groups()
@@ -251,21 +319,33 @@ def _parse(session, raw_text):
 
 def preview(session, raw_text, *, fuzzy=True):
     qty, portion, key = _parse(session, raw_text)
-    rows, method = _matches(session, key, fuzzy)
-    candidates = [_entry(raw_text, key, row, method, qty, portion) for row in rows]
-    # Never substitute a different unit or a default for an unsupported portion.
-    candidates = [item for item in candidates if item is not None]
+    choices, method = _choices(session, key, fuzzy, portion)
+    candidates = []
+    for row, ref in choices:
+        item = _entry(raw_text, key, row, method, qty, portion, ref=ref)
+        if item is None:
+            continue
+        if method == "short" or ref:
+            item["catalogue"] = f"{row.source} · FDC {row.source_id}"
+        if ref:
+            item["portion_id"] = ref.id
+        candidates.append(item)
+    choose = method == "short" or any("portion_id" in item for item in candidates)
     needs_confirmation = bool(candidates) and (
-        len(rows) > 1 or method == "suggestion" or candidates[0]["quantity_g"] is None
+        choose or len(choices) > 1 or method == "suggestion" or candidates[0]["quantity_g"] is None
     )
     unknown = _entry(raw_text, key, None, "unresolved", None, None)
     entry = candidates[0] if candidates and not needs_confirmation else unknown
     result = dict(entry=entry, candidates=candidates, needs_confirmation=needs_confirmation)
-    if key is None:
+    if choose and candidates:
+        result["choose_food"] = True
+        result["notice"] = ("Check the food, state and size. USDA weights are estimates. "
+                            "Enter total grams if the reference does not fit.")
+    elif key is None:
         result["notice"] = WEIGHT_GUIDANCE
-    elif rows and not candidates:
+    elif choices and not candidates:
         result["notice"] = "No usable weight for this portion. " + WEIGHT_GUIDANCE
-    elif portion and not rows:
+    elif portion and not choices:
         result["notice"] = "Try a more specific food name with a weight in grams."
     return result
 
@@ -278,7 +358,7 @@ class ConfirmFood(ValueError):
     """The proposed food is ambiguous or has changed since preview."""
 
 
-def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=False, *, fuzzy=True):
+def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=False, *, fuzzy=True, portion_id=None):
     """Record the identification decision separately from the weight source."""
     if unresolved:
         return _entry(raw_text, _parse(session, raw_text)[2], None, "unresolved", None, None)
@@ -288,28 +368,21 @@ def select_entry(session, raw_text, food_id=None, quantity_g=None, unresolved=Fa
             raise ConfirmFood("Review the suggested foods before logging this entry.")
         return options["entry"]
 
-    # A user can choose a duplicate or correct a typo. Check the selected label
-    # without fetching the catalogue again or accepting an unrelated ID.
+    # Check the selection server-side. Never trust a browser-supplied FDC ID or weight source.
     qty, portion, key = _parse(session, raw_text)
     if key is None:
         raise ConfirmFood(WEIGHT_GUIDANCE)
-    row = session.get(Food, food_id)
-    if row is None:
-        raise ConfirmFood("Food is no longer available.")
-    direct, _ = _matches(session, key, fuzzy=False)
-    if direct:
-        relevant = any(candidate.id == food_id for candidate in direct)
-    elif fuzzy and len(key) >= 4:
-        aliases = session.scalars(select(FoodAlias.alias_norm).where(FoodAlias.food_id == food_id))
-        relevant = any(fuzz.ratio(key, label) >= SUGGESTION_CUTOFF for label in [row.name_norm, *aliases])
+    choices, method = _choices(session, key, fuzzy, portion, selected_id=food_id)
+    for row, ref in choices:
+        if row.id == food_id and (ref.id if ref else None) == portion_id:
+            entry = _entry(raw_text, key, row, method, qty, portion, ref=ref, reviewed_grams=quantity_g)
+            break
     else:
-        relevant = False
-    if not relevant:
         raise ConfirmFood("Food choices changed. Review the entry again.")
-    entry = _entry(raw_text, key, row, "confirmed", qty, portion, reviewed_grams=quantity_g)
     if entry is None or entry["quantity_g"] is None:
         raise ConfirmFood("No weight for this portion. Enter the weight in grams.")
-    return entry
+    entry["method"] = "confirmed"
+    return food_result(entry)
 
 
 def log_food(session, user_id, raw_text, logged_at, **selection):
@@ -320,5 +393,6 @@ def log_food(session, user_id, raw_text, logged_at, **selection):
         food_id=result["food_id"], quantity_g=result["quantity_g"],
         kcal=result["kcal"], protein_g=result["protein_g"], carb_g=result["carb_g"],
         fat_g=result["fat_g"], method=result["method"], portion_source=result["portion_source"],
+        portion_reference=result.get("portion_reference"),
     ))
     return result

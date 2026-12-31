@@ -87,6 +87,7 @@ function FoodRecord({ row, busy, onRemove }) {
         <div><dt>Identification</dt><dd>{identification}</dd></div>
         <div><dt>Weight source</dt><dd>{weight_source}</dd></div>
       </dl>
+      {row.portion_reference && <div className="food-raw">{row.portion_reference}</div>}
       <div className="food-macros">{row.kcal ?? '–'} kcal · Protein {row.protein_g ?? '–'} g · Carbs {row.carb_g ?? '–'} g · Fat {row.fat_g ?? '–'} g</div>
       {missing_targets.length > 0 && <div className="food-missing">Missing {missing_targets.join(', ')}</div>}
     </>}
