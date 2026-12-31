@@ -1,0 +1,5 @@
+case,weight_kg,height_cm,age_years,sex,activity_factor,reported_ratio,band,resting_kcal,fixed_kcal,fixed_protein_g,fixed_carb_g,dynamic_kcal,dynamic_protein_g,dynamic_carb_g
+A,74.2,176,31,male,1.55,1.20,normal,1692,2623,119,371,2623,119,371
+B,63.5,166,31,female,1.375,0.60,deload,1356,1864,102,318,1678,102,190
+C,75,172,26,male,1.4,1.40,high,1700,2380,120,375,2618,150,450
+D,63.5,166,31,female,1.375,1.50,high,1356,1864,102,318,2050,127,381
