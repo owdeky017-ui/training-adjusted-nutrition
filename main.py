@@ -114,12 +114,15 @@ class FoodInput(BaseModel):
 
 
 class FoodSelection(FoodInput):
+    portion_id: int | None = Field(default=None, gt=0, le=2_147_483_647, strict=True)
     food_id: int | None = Field(default=None, gt=0, le=2_147_483_647)
     quantity_g: float | None = Field(default=None, ge=MIN_GRAMS, le=MAX_GRAMS)
     unresolved: bool = False
 
     @model_validator(mode="after")
     def check_selection(self):
+        if self.portion_id is not None and self.food_id is None:
+            raise ValueError("Select the food for this portion.")
         if (self.food_id is None) != (self.quantity_g is None) or (self.food_id is not None and self.unresolved):
             raise ValueError("Confirm both the food and its weight, or keep it unresolved.")
         return self
@@ -304,7 +307,7 @@ def summary(account: CurrentAccount, on_date: str | None = None, days: int = 28)
         food_query = (
             select(FoodLog.id, FoodLog.logged_at, FoodLog.raw_text, Food.name,
                    FoodLog.quantity_g, FoodLog.kcal, FoodLog.protein_g, FoodLog.carb_g,
-                   FoodLog.fat_g, FoodLog.portion_source, FoodLog.method)
+                   FoodLog.fat_g, FoodLog.portion_source, FoodLog.portion_reference, FoodLog.method)
             .outerjoin(Food)
             .where(FoodLog.user_id == user_id, within_days(FoodLog.logged_at, end_day, end_day))
             .order_by(FoodLog.logged_at.desc(), FoodLog.id.desc())
@@ -372,7 +375,7 @@ def add_food(payload: FoodSelection, account: CurrentAccount):
     try:
         with SessionLocal.begin() as session:
             return log_food(session, account.id, payload.raw_text, f"{day}T12:00:00",
-                            food_id=payload.food_id, quantity_g=payload.quantity_g,
+                            food_id=payload.food_id, quantity_g=payload.quantity_g, portion_id=payload.portion_id,
                             unresolved=payload.unresolved)
     except ConfirmFood as exc:
         raise HTTPException(409, str(exc)) from exc
