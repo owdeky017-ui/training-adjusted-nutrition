@@ -263,6 +263,16 @@ and smoothing methods offline. Add `--daily` for individual results or
 `--gap` to omit the D11 reading. See the [paired differences and checks](docs/nutrition-comparison.md).
 This experiment leaves application targets unchanged.
 
+### Stage 4.1 · Trace daily nutrition targets
+
+The [versioned rule table](docs/nutrition-rules.md) separates published
+formulas and reference ranges from project decisions. It traces inputs,
+units and rounding through the fixed and dynamic targets.
+Run `python -m pytest -q tests/unit/test_nutrition_rules.py` from the
+repository root to compare both outputs against the
+[four hand calculations](docs/nutrition-hand-checks.csv). These examples
+start with the reported load ratio and require no user data.
+
 ## Remaining nutrients
 
 The dashboard shows the amount left to reach each load-adjusted target on the selected day.
