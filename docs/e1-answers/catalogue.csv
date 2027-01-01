@@ -1,0 +1,222 @@
+role,food_key,description,brand_name,gtin_upc,market_country,household_serving_fulltext,serving_size,serving_size_unit,target_ids_present_branded
+candidate,usda_branded@2025-04-24:1215148,REAL BACON BITS,HORMEL,037600069519,United States,1 Tbsp,7.0,g,1003|1008
+candidate,usda_branded@2025-04-24:1514399,GROUND TURKEY,FESTIVE,042222216708,United States,4 oz.,112.0,g,1003|1005
+candidate,usda_sr@2018-04:167714,"Hearts of palm, raw",,,,,,,
+candidate,usda_sr@2018-04:167747,"Lemon juice, raw",,,,,,,
+candidate,usda_sr@2018-04:167749,"Lemon peel, raw",,,,,,,
+candidate,usda_sr@2018-04:167750,"Prickly pears, raw",,,,,,,
+candidate,usda_sr@2018-04:167754,"Pummelo, raw",,,,,,,
+candidate,usda_sr@2018-04:167755,"Raspberries, raw",,,,,,,
+candidate,usda_sr@2018-04:167758,"Rhubarb, raw",,,,,,,
+candidate,usda_sr@2018-04:167759,"Sapodilla, raw",,,,,,,
+candidate,usda_sr@2018-04:167761,"Soursop, raw",,,,,,,
+candidate,usda_sr@2018-04:167762,"Strawberries, raw",,,,,,,
+candidate,usda_sr@2018-04:167763,"Tamarinds, raw",,,,,,,
+candidate,usda_sr@2018-04:167765,"Watermelon, raw",,,,,,,
+candidate,usda_sr@2018-04:167774,"Grapefruit juice, pink, raw",,,,,,,
+candidate,usda_sr@2018-04:167782,"Abiyuch, raw",,,,,,,
+candidate,usda_sr@2018-04:167783,"Rowal, raw",,,,,,,
+candidate,usda_sr@2018-04:168150,"Java-plum, (jambolan), raw",,,,,,,
+candidate,usda_sr@2018-04:168151,"Jujube, raw",,,,,,,
+candidate,usda_sr@2018-04:168153,"Kiwifruit, green, raw",,,,,,,
+candidate,usda_sr@2018-04:168154,"Kumquats, raw",,,,,,,
+candidate,usda_sr@2018-04:168155,"Limes, raw",,,,,,,
+candidate,usda_sr@2018-04:168156,"Lime juice, raw",,,,,,,
+candidate,usda_sr@2018-04:168163,"Quinces, raw",,,,,,,
+candidate,usda_sr@2018-04:168170,"Roselle, raw",,,,,,,
+candidate,usda_sr@2018-04:168175,"Sugar-apples, (sweetsop), raw",,,,,,,
+candidate,usda_sr@2018-04:168176,"Feijoa, raw",,,,,,,
+candidate,usda_sr@2018-04:168177,"Pears, asian, raw",,,,,,,
+candidate,usda_sr@2018-04:168195,"Clementines, raw",,,,,,,
+candidate,usda_sr@2018-04:168215,"Plantains, green, raw",,,,,,,
+candidate,usda_sr@2018-04:168384,"Alfalfa seeds, sprouted, raw",,,,,,,
+candidate,usda_sr@2018-04:168385,"Amaranth leaves, raw",,,,,,,
+candidate,usda_sr@2018-04:168389,"Asparagus, raw",,,,,,,
+candidate,usda_sr@2018-04:168396,"Lima beans, immature seeds, raw",,,,,,,
+candidate,usda_sr@2018-04:168407,"Cress, garden, raw",,,,,,,
+candidate,usda_sr@2018-04:168409,"Cucumber, with peel, raw",,,,,,,
+candidate,usda_sr@2018-04:168412,"Endive, raw",,,,,,,
+candidate,usda_sr@2018-04:168416,"Drumstick leaves, raw",,,,,,,
+candidate,usda_sr@2018-04:168419,"Jute, potherb, raw",,,,,,,
+candidate,usda_sr@2018-04:168421,"Kale, raw",,,,,,,
+candidate,usda_sr@2018-04:168422,"Mushrooms, Chanterelle, raw",,,,,,,
+candidate,usda_sr@2018-04:168423,"Mushrooms, morel, raw",,,,,,,
+candidate,usda_sr@2018-04:168424,"Kohlrabi, raw",,,,,,,
+candidate,usda_sr@2018-04:168425,"Kohlrabi, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:168427,"Lentils, sprouted, raw",,,,,,,
+candidate,usda_sr@2018-04:168431,"Lettuce, red leaf, raw",,,,,,,
+candidate,usda_sr@2018-04:168440,"New Zealand spinach, raw",,,,,,,
+candidate,usda_sr@2018-04:168448,"Pumpkin, raw",,,,,,,
+candidate,usda_sr@2018-04:168449,"Pumpkin, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:168450,"Pumpkin, canned, without salt",,,,,,,
+candidate,usda_sr@2018-04:168451,"Radishes, oriental, raw",,,,,,,
+candidate,usda_sr@2018-04:168454,"Rutabagas, raw",,,,,,,
+candidate,usda_sr@2018-04:168455,"Rutabagas, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:168459,"Sesbania flower, raw",,,,,,,
+candidate,usda_sr@2018-04:168462,"Spinach, raw",,,,,,,
+candidate,usda_sr@2018-04:168463,"Spinach, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:168472,"Squash, winter, acorn, raw",,,,,,,
+candidate,usda_sr@2018-04:168475,"Squash, winter, hubbard, raw",,,,,,,
+candidate,usda_sr@2018-04:168487,"Taro leaves, raw",,,,,,,
+candidate,usda_sr@2018-04:168489,"Taro shoots, raw",,,,,,,
+candidate,usda_sr@2018-04:168490,"Arrowroot, raw",,,,,,,
+candidate,usda_sr@2018-04:168491,"Chrysanthemum leaves, raw",,,,,,,
+candidate,usda_sr@2018-04:168538,"Corn, sweet, white, raw",,,,,,,
+candidate,usda_sr@2018-04:168564,"Radicchio, raw",,,,,,,
+candidate,usda_sr@2018-04:168565,"Squash, zucchini, baby, raw",,,,,,,
+candidate,usda_sr@2018-04:168566,"Tomatillos, raw",,,,,,,
+candidate,usda_sr@2018-04:168567,"Tomatoes, sun-dried",,,,,,,
+candidate,usda_sr@2018-04:168571,"Nopales, raw",,,,,,,
+candidate,usda_sr@2018-04:168573,"Lemon grass (citronella), raw",,,,,,,
+candidate,usda_sr@2018-04:168574,"Beans, fava, in pod, raw",,,,,,,
+candidate,usda_sr@2018-04:168575,"Grape leaves, raw",,,,,,,
+candidate,usda_sr@2018-04:168576,"Peppers, jalapeno, raw",,,,,,,
+candidate,usda_sr@2018-04:168578,"Peppers, hungarian, raw",,,,,,,
+candidate,usda_sr@2018-04:168580,"Mushrooms, oyster, raw",,,,,,,
+candidate,usda_sr@2018-04:168583,"Wasabi, root, raw",,,,,,,
+candidate,usda_sr@2018-04:169086,"Litchis, raw",,,,,,,
+candidate,usda_sr@2018-04:169089,"Longans, raw",,,,,,,
+candidate,usda_sr@2018-04:169092,"Melons, cantaloupe, raw",,,,,,,
+candidate,usda_sr@2018-04:169093,"Melons, casaba, raw",,,,,,,
+candidate,usda_sr@2018-04:169103,"Orange peel, raw",,,,,,,
+candidate,usda_sr@2018-04:169109,"Passion-fruit juice, purple, raw",,,,,,,
+candidate,usda_sr@2018-04:169110,"Passion-fruit juice, yellow, raw",,,,,,,
+candidate,usda_sr@2018-04:169118,"Pears, raw",,,,,,,
+candidate,usda_sr@2018-04:169119,"Pears, canned, water pack, solids and liquids",,,,,,,
+candidate,usda_sr@2018-04:169129,"Pitanga, (surinam-cherry), raw",,,,,,,
+candidate,usda_sr@2018-04:169130,"Plantains, yellow, raw",,,,,,,
+candidate,usda_sr@2018-04:169134,"Pomegranates, raw",,,,,,,
+candidate,usda_sr@2018-04:169202,"Amaranth leaves, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:169206,"Asparagus, canned, regular pack, solids and liquids",,,,,,,
+candidate,usda_sr@2018-04:169238,"Kale, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:169285,"Spinach, canned, regular pack, solids and liquids",,,,,,,
+candidate,usda_sr@2018-04:169286,"Spinach, canned, regular pack, drained solids",,,,,,,
+candidate,usda_sr@2018-04:169971,"Brussels sprouts, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:169991,"Chard, swiss, raw",,,,,,,
+candidate,usda_sr@2018-04:169992,"Chicory greens, raw",,,,,,,
+candidate,usda_sr@2018-04:169993,"Chicory roots, raw",,,,,,,
+candidate,usda_sr@2018-04:169994,"Chives, raw",,,,,,,
+candidate,usda_sr@2018-04:169997,"Coriander (cilantro) leaves, raw",,,,,,,
+candidate,usda_sr@2018-04:170009,"Parsnips, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:170061,"Turnip greens, raw",,,,,,,
+candidate,usda_sr@2018-04:170073,"Yambean (jicama), raw",,,,,,,
+candidate,usda_sr@2018-04:170095,"Radish seeds, sprouted, raw",,,,,,,
+candidate,usda_sr@2018-04:170096,"Tomatoes, yellow, raw",,,,,,,
+candidate,usda_sr@2018-04:170375,"Beet greens, raw",,,,,,,
+candidate,usda_sr@2018-04:170383,"Brussels sprouts, raw",,,,,,,
+candidate,usda_sr@2018-04:170388,"Cabbage, savoy, raw",,,,,,,
+candidate,usda_sr@2018-04:170393,"Carrots, raw",,,,,,,
+candidate,usda_sr@2018-04:170394,"Carrots, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:170395,"Carrots, canned, regular pack, solids and liquids",,,,,,,
+candidate,usda_sr@2018-04:170396,"Carrots, canned, regular pack, drained solids",,,,,,,
+candidate,usda_sr@2018-04:170406,"Collards, raw",,,,,,,
+candidate,usda_sr@2018-04:170407,"Collards, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:170417,"Parsnips, raw",,,,,,,
+candidate,usda_sr@2018-04:170419,"Peas, green, raw",,,,,,,
+candidate,usda_sr@2018-04:170420,"Peas, green, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:170421,"Peas, green, canned, regular pack, solids and liquids",,,,,,,
+candidate,usda_sr@2018-04:170456,"Tomatoes, green, raw",,,,,,,
+candidate,usda_sr@2018-04:170465,"Turnips, raw",,,,,,,
+candidate,usda_sr@2018-04:170466,"Turnip greens, cooked, boiled, drained, without salt",,,,,,,
+candidate,usda_sr@2018-04:170502,"Tomatoes, orange, raw",,,,,,,
+outside,usda_sr@2018-04:170852,"Cheese, tilsit",,,,,,,
+outside,usda_sr@2018-04:170917,"Spices, bay leaf",,,,,,,
+outside,usda_sr@2018-04:170918,"Spices, caraway seed",,,,,,,
+outside,usda_sr@2018-04:170919,"Spices, cardamom",,,,,,,
+outside,usda_sr@2018-04:170923,"Spices, cumin seed",,,,,,,
+outside,usda_sr@2018-04:170924,"Spices, curry powder",,,,,,,
+outside,usda_sr@2018-04:170926,"Spices, ginger, ground",,,,,,,
+outside,usda_sr@2018-04:170934,"Spices, saffron",,,,,,,
+outside,usda_sr@2018-04:170937,"Spices, tarragon, dried",,,,,,,
+outside,usda_sr@2018-04:171241,"Cheese, gouda",,,,,,,
+outside,usda_sr@2018-04:171242,"Cheese, gruyere",,,,,,,
+outside,usda_sr@2018-04:171246,"Cheese, neufchatel",,,,,,,
+outside,usda_sr@2018-04:171250,"Cheese, roquefort",,,,,,,
+outside,usda_sr@2018-04:171320,"Spices, cinnamon, ground",,,,,,,
+candidate,usda_sr@2018-04:171697,"Apricots, raw",,,,,,,
+candidate,usda_sr@2018-04:171698,"Apricots, canned, water pack, with skin, solids and liquids",,,,,,,
+candidate,usda_sr@2018-04:171710,"Blackberries, frozen, unsweetened",,,,,,,
+candidate,usda_sr@2018-04:171711,"Blueberries, raw",,,,,,,
+candidate,usda_sr@2018-04:171727,"Elderberries, raw",,,,,,,
+outside,usda_sr@2018-04:171948,"Fish, bass, striped, raw",,,,,,,
+outside,usda_sr@2018-04:171952,"Fish, carp, raw",,,,,,,
+outside,usda_sr@2018-04:171955,"Fish, cod, Atlantic, raw",,,,,,,
+outside,usda_sr@2018-04:171964,"Fish, haddock, raw",,,,,,,
+outside,usda_sr@2018-04:171965,"Fish, halibut, Greenland, raw",,,,,,,
+outside,usda_sr@2018-04:172177,"Cheese, brie",,,,,,,
+outside,usda_sr@2018-04:172178,"Cheese, camembert",,,,,,,
+candidate,usda_sr@2018-04:172182,"Cheese, cottage, lowfat, 2% milkfat",,,,,,,
+outside,usda_sr@2018-04:172231,"Spices, turmeric, ground",,,,,,,
+candidate,usda_sr@2018-04:173021,"Figs, raw",,,,,,,
+candidate,usda_sr@2018-04:173030,"Gooseberries, raw",,,,,,,
+outside,usda_sr@2018-04:173415,"Cheese, cheshire",,,,,,,
+candidate,usda_sr@2018-04:173417,"Cheese, cottage, lowfat, 1% milkfat",,,,,,,
+outside,usda_sr@2018-04:173419,"Cheese, edam",,,,,,,
+outside,usda_sr@2018-04:173420,"Cheese, feta",,,,,,,
+outside,usda_sr@2018-04:173669,"Fish, herring, Pacific, raw",,,,,,,
+outside,usda_sr@2018-04:173675,"Fish, milkfish, raw",,,,,,,
+outside,usda_sr@2018-04:173676,"Fish, monkfish, raw",,,,,,,
+outside,usda_sr@2018-04:173680,"Fish, pike, northern, raw",,,,,,,
+outside,usda_sr@2018-04:173686,"Fish, salmon, Atlantic, wild, raw",,,,,,,
+outside,usda_sr@2018-04:173703,"Fish, swordfish, raw",,,,,,,
+outside,usda_sr@2018-04:173717,"Fish, trout, rainbow, farmed, raw",,,,,,,
+candidate,usda_sr@2018-04:173946,"Blackberries, raw",,,,,,,
+candidate,usda_sr@2018-04:173963,"Currants, european black, raw",,,,,,,
+candidate,usda_sr@2018-04:173964,"Currants, red and white, raw",,,,,,,
+outside,usda_sr@2018-04:174182,"Fish, anchovy, european, raw",,,,,,,
+outside,usda_sr@2018-04:174186,"Fish, catfish, channel, wild, raw",,,,,,,
+outside,usda_sr@2018-04:174204,"Crustaceans, crab, blue, raw",,,,,,,
+outside,usda_sr@2018-04:174208,"Crustaceans, lobster, northern, raw",,,,,,,
+outside,usda_sr@2018-04:174216,"Mollusks, mussel, blue, raw",,,,,,,
+outside,usda_sr@2018-04:174218,"Mollusks, octopus, common, raw",,,,,,,
+candidate,usda_sr@2018-04:174665,"Figs, dried, uncooked",,,,,,,
+outside,usda_sr@2018-04:175176,"Fish, tilapia, raw",,,,,,,
+outside,usda_sr@2018-04:175179,"Crustaceans, shrimp, raw",,,,,,,
+candidate,usda_branded@2025-04-24:1945310,SOUR CREAM,FREEDOM'S CHOICE,842798102470,United States,2 Tbsp,28.0,g,1005|1008
+candidate,usda_branded@2025-04-24:1947987,7 GRAIN BREAD,THE BREAD SHED,855095003524,United States,1 SLICE,36.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2009235,VANILLA WAFERS,SOPHIA'S COOKIES,073124504556,United States,1 ONZ,28.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2049695,VANILLA WAFERS,GLOBAL BRANDS,876274003302,United States,4 WAFERS,20.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2100208,OATMEAL COOKIES,SOUTHERN HOME,607880030228,United States,2 COOKIES,28.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2100689,OATMEAL COOKIES,FAMILY GOURMET,032251013881,United States,2 COOKIES,28.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2119534,BUTTERMINTS,PARTY SWEETS,041412164102,United States,4 MINTS,14.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2135531,GLAZED DONUTS,COUNTRY TREATS,020569009542,United States,1 DONUT,62.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2138853,DIJON MUSTARD,WOEBER'S,074680000735,United States,1 tsp,5.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2150652,BUTTERMINTS,EILLIEN'S,034952589474,United States,7 PIECES,13.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2153784,GLAZED DONUTS,SABRINA'S,070163989641,United States,2 ONZ,57.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2192303,CORN CHIPS,EATZ,032251699504,United States,1 ONZ,28.0,g,1003|1005
+candidate,usda_branded@2025-04-24:2272259,CANDY CORN,TORN & GLASSER,072488996335,United States,18 pcs,30.0,g,1003|1008
+candidate,usda_branded@2025-04-24:2278237,YOGURT PRETZELS,FIRST STREET,797565204645,United States,1/4 cup,80.0,g,1005|1008
+candidate,usda_branded@2025-04-24:2289623,VODKA SAUCE,AVICOLLI'S,855691001009,United States,0.5 cup,149.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2330644,GUMMI WORMS,BEST CHOICE,070038652731,United States,41 GRM,41.0,g,
+candidate,usda_branded@2025-04-24:2340046,CORN CHIPS,GREAT VALUE,078742081304,United States,1 bag,28.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2365996,YOGURT PRETZELS,PF SNACKS,814719018092,United States,6 pcs,30.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2400860,ORGANIC KETCHUP,TESSEMAE'S,855482006183,United States,1 Tbsp,16.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2412897,MARSHMALLOWS,SHOPRITE,041190082537,United States,4 pieces,28.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2415991,SNACK CRACKERS,ALWAYS SAVE,070038309819,United States,5 Crackers,16.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2417640,CANDY CORN,GOLD EMBLEM,050428309766,United States,17 pieces,30.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2425572,TORTILLA STRIPS,SCHNUCKS,041318251876,United States,14 chips,28.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2429195,CHEESE PIZZA,DAVIS BROS. PIZZA,851641003147,United States,1 PIZZA,198.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2430748,VODKA SAUCE,PAGLIACCI,020871014128,United States,1/2 cup,113.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2431854,DIJON MUSTARD,FALLOT & CIE,719235002313,United States,1 tsp,5.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2433041,RICOTTA CHEESE,HANNAFORD,041268129515,United States,0.25 cup,62.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2433564,REAL BACON BITS,FOOD LION,035826070395,United States,1 Tbsp,7.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2434062,CHEESE TORTELLINI,BEST CHOICE,070038591535,United States,1 cup,127.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2434235,FLOUR TORTILLAS,VISTA HERMOSA,861080000324,United States,2 TORTILLAS,50.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2434523,RICOTTA CHEESE,BEST CHOICE,070038647058,United States,0.25 cup,55.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2434569,TORTILLA STRIPS,BEST CHOICE,070038629290,United States,2 Tbsp,7.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2436509,ORGANIC KETCHUP,RED DUCK,858638004217,United States,1 Tbsp,15.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2438076,FLOUR TORTILLAS,MI ABUELITA BONITA,645063000095,United States,1 TORTILLA,58.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2453401,GUMMI WORMS,KROGER,011110072153,United States,7 pieces,30.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2455458,MARSHMALLOWS,MARKET PANTRY,085239996058,United States,5 PIECES,30.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2456296,SNACK CRACKERS,BIG WIN,011822664943,United States,5 CRACKERS,16.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2456395,CHEESE PIZZA,DAY'N NIGHT BITES,685060012066,United States,1 SLICE,96.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2460617,COOKED HAM,PUBLIX,041415260627,United States,2 slices,56.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2462766,COOKED HAM,ARMOUR,027815020320,United States,1 Slice,28.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2474978,GROUND TURKEY,NATURE'S PROMISE,688267528446,United States,4 ONZ,112.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2476592,7 GRAIN BREAD,OLD HOME,078700800077,United States,1 SLICE,43.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2478715,CANOLA OIL,FOOD CLUB,036800500273,United States,1 Tbsp,14.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2481052,SOUR CREAM,O ORGANICS,079893408125,United States,2 Tbsp,30.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2482889,CHEESE TORTELLINI,RALEY'S,046567043555,United States,1 cup,125.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2484429,HOT DOG BUNS,SIGNATURE SELECT,021130119899,United States,1 bun,43.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2488517,CANOLA OIL,FIRST STREET,041512084096,United States,1 Tbsp,14.0,g,1003|1005|1008
+candidate,usda_branded@2025-04-24:2489281,HOT DOG BUNS,CLOVER VALLEY,071010407455,United States,1 BUN,43.0,g,1003|1005|1008
