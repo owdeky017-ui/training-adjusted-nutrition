@@ -14,6 +14,7 @@ Nutrition targets that move with training load.
 - `scripts/run_demo.py` — disposable local demo with a temporary account
 - `scripts/import_exercises.py` — verified Free Exercise DB text import and offline snapshot
 - `scripts/import_catalogue.py` — checked USDA archive and Open Food Facts import
+- [E1.1 independent food annotation guide](docs/e1-annotation.md) — evidence rules, coverage plan and blank worksheet
 - [USDA portion references and short names](docs/usda-portions.md) — isolated replay, explicit selection and provenance
 - `scripts/benchmark_summary.py`, `evaluate_resolver.py`, `measure_catalogue.py` and `rehearse_postgres.py` — isolated experiments
 - `static/` — styles shared by both interfaces

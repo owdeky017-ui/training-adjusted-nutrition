@@ -131,6 +131,9 @@ excluded from API results. The earlier implementation is available at
 `b03c045`. A future numerical estimate would require independent reference
 foods and weights, a defined error tolerance and held-out calibration checks.
 
+The [E1.1 annotation guide](e1-annotation.md) defines independent food, mass
+and action judgements. Its worksheet is empty. Calibration remains pending.
+
 ## CSV
 
 Use **Import or export CSV** in React. Provide UTF-8 text with these six columns.
