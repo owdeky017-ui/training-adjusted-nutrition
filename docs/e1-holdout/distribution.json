@@ -1,0 +1,129 @@
+{
+  "calibration": {
+    "amount_stratum": {
+      "bare_count": 12,
+      "general_measure": 11,
+      "grams": 19,
+      "kilograms": 7,
+      "omitted": 14,
+      "specific_portion": 18
+    },
+    "expected_action": {
+      "ask": 49,
+      "auto_save": 22,
+      "unresolved": 10
+    },
+    "food_assessable": 58,
+    "food_stratum": {
+      "alias": 12,
+      "brand": 8,
+      "short": 8,
+      "standard": 22,
+      "state": 11,
+      "typo": 10,
+      "unknown": 10
+    },
+    "groups": 22,
+    "identity": {
+      "absent": 10,
+      "ambiguous": 13,
+      "unique": 58
+    },
+    "joint_assessable": 19,
+    "largest": 20,
+    "mass_assessable": 49,
+    "mass_basis": {
+      "default": 4,
+      "explicit": 25,
+      "insufficient": 27,
+      "invalid": 1,
+      "specific": 24
+    },
+    "rows": 81
+  },
+  "development": {
+    "amount_stratum": {
+      "bare_count": 21,
+      "general_measure": 37,
+      "grams": 58,
+      "kilograms": 24,
+      "omitted": 35,
+      "specific_portion": 63
+    },
+    "expected_action": {
+      "ask": 152,
+      "auto_save": 71,
+      "unresolved": 15
+    },
+    "food_assessable": 178,
+    "food_stratum": {
+      "alias": 36,
+      "brand": 32,
+      "short": 28,
+      "standard": 56,
+      "state": 43,
+      "typo": 28,
+      "unknown": 15
+    },
+    "groups": 56,
+    "identity": {
+      "absent": 15,
+      "ambiguous": 45,
+      "unique": 178
+    },
+    "joint_assessable": 59,
+    "largest": 111,
+    "mass_assessable": 149,
+    "mass_basis": {
+      "default": 12,
+      "explicit": 81,
+      "generic": 3,
+      "insufficient": 73,
+      "invalid": 1,
+      "specific": 68
+    },
+    "rows": 238
+  },
+  "final_test": {
+    "amount_stratum": {
+      "bare_count": 7,
+      "general_measure": 12,
+      "grams": 23,
+      "kilograms": 9,
+      "omitted": 11,
+      "specific_portion": 19
+    },
+    "expected_action": {
+      "ask": 46,
+      "auto_save": 20,
+      "unresolved": 15
+    },
+    "food_assessable": 57,
+    "food_stratum": {
+      "alias": 12,
+      "brand": 10,
+      "short": 4,
+      "standard": 22,
+      "state": 6,
+      "typo": 12,
+      "unknown": 15
+    },
+    "groups": 22,
+    "identity": {
+      "absent": 15,
+      "ambiguous": 9,
+      "unique": 57
+    },
+    "joint_assessable": 15,
+    "largest": 16,
+    "mass_assessable": 53,
+    "mass_basis": {
+      "default": 4,
+      "explicit": 32,
+      "generic": 2,
+      "insufficient": 22,
+      "specific": 21
+    },
+    "rows": 81
+  }
+}
