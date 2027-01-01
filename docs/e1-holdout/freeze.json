@@ -1,0 +1,36 @@
+{
+  "seed": 20270101,
+  "panel": {
+    "answers.csv": "fb57ec07d476dc9196f25220231fa7459b30163795c6c6f7c8ce558a79f23e56",
+    "catalogue.csv": "40e1fc8ea7df7c0605fd3ae75012c2ed473c371100c9d201b1d1d1b0ed974c7e",
+    "aliases.csv": "05f2a231dfc34bac8fbbeaeec5b1f1d100500f9f0002f2a08166a592a8c71889",
+    "sr-portions.csv": "3ffe2a3d043eefa3dfaa3e6ed8f19ef2352fe4c79664ab13592dcc91ca95e557",
+    "SHA256SUMS": "90ffcc3dee0d62be375a827a136b35b1e740c4ada6f7bbadd16208e776182e1f"
+  },
+  "parsers": {
+    "baseline": {
+      "commit": "ce048ca21bb2498f70becb8b0859080cf18ee670",
+      "entry": "domain.resolver.resolve",
+      "files": {
+        "domain/resolver.py": "a4eb571be216951bf3a53471cf233ba2622edcb1c871ac95714e7a0de561b6a9",
+        "models.py": "b3134b163d4927e765d2634a67b285ccabbf3b6fc486c4d5831dfcc9f798a234",
+        "requirements.txt": "275ff0b383cec02ed7e0e431e3d9000749786a6988a28398cd5ecaa4a230328a"
+      }
+    },
+    "candidate": {
+      "commit": "7950b9b1a339555c40abdabbde1099778a020fea",
+      "entry": "domain.resolver.preview",
+      "files": {
+        "domain/resolver.py": "efd50f214018cc03e0fc5369d3e631123adce707c451bc443076a9f0ac42eab5",
+        "models.py": "7a3787806049f38313ef012a759e219f86fe713d1f915437d0d18af9a83db6fc",
+        "requirements.txt": "41275f29f3d08dfd8fbfe574713fdb1a9b12400fc767a0a32e6515336e3cb4d7",
+        "domain/portions.py": "8024f553935762c2d71ce61fed3c88216d2c546e49f57cb6ed439a4fcb58edf4",
+        "domain/deviation.py": "c21978176befdacab1b56034ef026d2e028a04a80bd36c7ae72a3ce30d6da4a1"
+      }
+    }
+  },
+  "outputs": {
+    "membership.csv": "d9ddc4d6c11ae142876bf7d3c77dbc1113dda82e95c3ea1f99885bb46b0028ca",
+    "distribution.json": "d128cac3a87f0d462c322820288980dcddad7c681343ec6301d9aae01b28c2b1"
+  }
+}
